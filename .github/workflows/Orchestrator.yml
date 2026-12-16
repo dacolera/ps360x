@@ -1,10 +1,10 @@
 name: Orchestrator
 
 # Lint, the Release build, the unit suites (level N0 of the regression
-# protection, see README.md) and the GPU canary (N2) run on the self-hosted
-# runner labeled "ps360x", inside the image from tools/docker/Dockerfile.
-# The build directory and the compiler cache persist between runs there, so a
-# run only rebuilds what a change touched.
+# protection, see README.md), the core symbol check (N1) and the GPU canary
+# (N2) run on the self-hosted runner labeled "ps360x", inside the image from
+# tools/docker/Dockerfile. The build directory and the compiler cache persist
+# between runs there, so a run only rebuilds what a change touched.
 #
 # The repository is public. Code from a fork must never reach the self-hosted
 # runner, so its jobs only run for pushes to master and for pull requests
@@ -75,6 +75,11 @@ jobs:
             --cmake-define XENIA_BUILD_TESTS=ON \
             --cmake-define XENIA_BUILD_MISC=ON \
             --cmake-define XE_THINLTO_CACHE_DIR=${{ github.workspace }}/build/thinlto-cache
+
+      # Level N1: the core reaches the operating system only through the
+      # platform layer, or through calls tools/check_core_allowlist.tsv lists.
+      - name: Core symbol check (N1)
+        run: tools/docker/run.sh tools/check_core.py
 
       # Debug keeps the assertions on, which the suites rely on.
       - name: Unit tests (Debug)

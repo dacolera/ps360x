@@ -1,0 +1,148 @@
+# Symbols the emulation core may take from outside the platform layer (see
+# tools/check_core.py). Fields are separated by tabs.
+#
+#   runtime         C and C++ runtime the PS5 SDK also provides.
+#   runtime-prefix  Same, matched against the start of the demangled name.
+#   debt            An operating system call the PS5 port still has to move
+#                   behind the platform layer; the third field says where it
+#                   comes from. Remove the line when the call is gone.
+#
+# Some runtime names come from the glibc and libstdc++ headers rather than
+# from the code (__errno_location, __isoc23_*, __libc_single_threaded, the
+# syscall of std::atomic::wait, the isatty of std::print): the PS5 headers
+# produce their own equivalents.
+
+# C++ runtime and the standard library.
+runtime-prefix	std::
+runtime-prefix	operator new
+runtime-prefix	operator delete
+runtime-prefix	typeinfo for std::
+runtime-prefix	typeinfo for __cxxabiv1::
+runtime-prefix	vtable for std::
+runtime-prefix	vtable for __cxxabiv1::
+runtime-prefix	VTT for std::
+runtime-prefix	__cxa_
+runtime-prefix	__gxx_personality_v0
+runtime-prefix	__dynamic_cast
+runtime-prefix	__dso_handle
+runtime-prefix	__libc_single_threaded
+runtime-prefix	__isoc23_
+runtime-prefix	__errno_location
+
+# Memory, strings and characters.
+runtime	malloc
+runtime	calloc
+runtime	realloc
+runtime	free
+runtime	posix_memalign
+runtime	bcmp
+runtime	memchr
+runtime	memcmp
+runtime	strchr
+runtime	strcmp
+runtime	strdup
+runtime	strlen
+runtime	strncpy
+runtime	strnlen
+runtime	strstr
+runtime	strtod
+runtime	strtof
+runtime	isspace
+runtime	isxdigit
+runtime	tolower
+runtime	toupper
+runtime	towlower
+runtime	towupper
+runtime	mbstowcs
+runtime	wcslen
+runtime	wcswidth
+runtime	wmemcpy
+runtime	wmemmove
+
+# Formatting and files.
+runtime	printf
+runtime	snprintf
+runtime	sprintf
+runtime	swprintf
+runtime	vswprintf
+runtime	fopen
+runtime	fclose
+runtime	fflush
+runtime	fileno
+runtime	fputs
+runtime	fread
+runtime	fseek
+runtime	ftell
+runtime	fwrite
+runtime	isatty
+runtime	stderr
+runtime	stdout
+
+# Math.
+runtime	atan2
+runtime	cos
+runtime	cosf
+runtime	exp2
+runtime	exp2f
+runtime	frexp
+runtime	ldexp
+runtime	ldexpf
+runtime	log2f
+runtime	nextafterf
+runtime	pow
+runtime	sin
+runtime	sinf
+runtime	sqrt
+runtime	sqrtf
+
+# Time, process and threads (std::thread, std::mutex, std::condition_variable
+# and std::this_thread inline these).
+runtime	asctime
+runtime	localtime
+runtime	timegm
+runtime	nanosleep
+runtime	exit
+runtime	_Exit
+runtime	sched_yield
+runtime	syscall
+runtime	pthread_cond_clockwait
+runtime	pthread_mutex_lock
+runtime	pthread_mutex_unlock
+runtime	pthread_self
+
+# BSD sockets, which the PS5 has, for the guest network (xsocket, xam_net).
+runtime	accept
+runtime	bind
+runtime	close
+runtime	connect
+runtime	getsockname
+runtime	getsockopt
+runtime	inet_addr
+runtime	ioctl
+runtime	listen
+runtime	recv
+runtime	recvfrom
+runtime	select
+runtime	send
+runtime	sendto
+runtime	setsockopt
+runtime	shutdown
+runtime	socket
+
+# Debts for the PS5 port.
+# The JIT: Xbyak allocates and protects its code buffers with mmap and
+# mprotect, sized by sysconf. On the PS5 executable memory comes from
+# sceKernelJitCreateSharedMemory with a separate writable view, so the
+# buffers have to come from the platform layer.
+debt	mmap	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
+debt	mprotect	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
+debt	munmap	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
+debt	sysconf	xenia-cpu-backend-x64 (Xbyak page size)
+# Unwind information of the generated code, registered with libgcc.
+debt	__register_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
+debt	__deregister_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
+# Guest thread suspension through a glibc real time signal.
+debt	__libc_current_sigrtmin	xenia-kernel/xthread.cc (SIGRTMIN)
+debt	pthread_sigmask	xenia-kernel/xthread.cc
+debt	sigaddset	xenia-kernel/xthread.cc
+debt	sigemptyset	xenia-kernel/xthread.cc
