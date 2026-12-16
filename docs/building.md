@@ -41,6 +41,23 @@ cd ps360x
 
 Outputs go to `build/bin/Linux/<Config>/`.
 
+## Building inside Docker
+
+`tools/docker/run.sh` runs any command inside the build image defined by
+`tools/docker/Dockerfile` (Ubuntu 24.04, Clang 20, the Vulkan SDK and every
+library below), as your own user and from the repository root. The image is
+built on first use and rebuilt whenever the Dockerfile changes. The compiler
+cache lives in `~/.cache/ps360x-ccache` (set `PS360X_CCACHE_DIR` to move it).
+
+```sh
+tools/docker/run.sh ./xenia-build.py setup --skip-deps
+tools/docker/run.sh ./xenia-build.py build --config=release
+tools/docker/run.sh ./xenia-build.py test
+```
+
+CI runs the same image on a self-hosted runner, so a local result matches
+the CI one.
+
 ## Toolchain and dependencies
 
 The build script uses Clang 19 or newer, and CI builds with Clang 20. GCC while

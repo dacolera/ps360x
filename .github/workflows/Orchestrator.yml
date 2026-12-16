@@ -1,7 +1,19 @@
 name: Orchestrator
 
+# Lint, the Release build and the unit suites (level N0 of the regression
+# protection, see README.md) run on the self-hosted runner labeled "ps360x",
+# inside the image from tools/docker/Dockerfile. The build directory and the
+# compiler cache persist between runs there, so a run only rebuilds what a
+# change touched.
+#
+# The repository is public. Code from a fork must never reach the self-hosted
+# runner, so its jobs only run for pushes to master and for pull requests
+# whose branch lives in this repository. Workflows from outside contributors
+# also need an approval in the repository settings.
+
 on:
   push:
+    branches: [master]
     paths-ignore:
       - '*.md'
       - 'docs/**'
@@ -18,42 +30,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ===========================================================================
-  # Pre-requirements
-  # ===========================================================================
   commit-message:
     name: Commit Message Validation
     if: ${{ github.event_name == 'pull_request' }}
     uses: ./.github/workflows/Check_commit_message.yml
 
-  lint:
-    name: Lint
-    uses: ./.github/workflows/Lint.yml
-    with:
-      runs-on: ubuntu-24.04
-      llvm_version: 20
+  build-and-test:
+    name: Lint, build and unit tests (N0)
+    needs: [commit-message]
+    if: >-
+      ${{ !failure() && !cancelled() &&
+          (github.event_name == 'push' ||
+           github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: [self-hosted, ps360x]
+    timeout-minutes: 90
+    env:
+      PS360X_CCACHE_DIR: ${{ github.workspace }}/../ccache
+      CCACHE_MAXSIZE: 20G
 
-  # Add optional steps here
+    steps:
+      # Keep build/ and the submodules from the previous run.
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          clean: false
 
-  # ===========================================================================
-  # Stage 2: Linux build and unit tests (the only host ps360x builds on)
-  # ===========================================================================
-  build-linux:
-    name: Linux (x86-64)
-    needs: [lint, commit-message]
-    if: ${{ !failure() && !cancelled() }}
-    uses: ./.github/workflows/Linux_x86.yml
-    with:
-      # The oldest supported LTS, as the AppImage needs the glibc of its build
-      # host. 22.04 keeps it working on Debian 12 and Ubuntu 22.04.
-      runs-on: ubuntu-22.04
-      llvm_version: ${{ needs.lint.outputs.llvm_version }}
+      - name: Update submodules
+        run: |-
+          git submodule sync --quiet
+          git submodule update --init --depth=1
+          # Submodules removed from .gitmodules stay on disk as untracked
+          # directories; drop them so they can't shadow anything.
+          git clean -ffdq -- third_party
 
-  tests-linux:
-    name: Unit tests (N0)
-    needs: [lint, commit-message]
-    if: ${{ !failure() && !cancelled() }}
-    uses: ./.github/workflows/Tests_Linux.yml
-    with:
-      runs-on: ubuntu-24.04
-      llvm_version: ${{ needs.lint.outputs.llvm_version }}
+      - name: Lint
+        run: tools/docker/run.sh ./xenia-build.py lint --all
+
+      - name: Build (Release)
+        run: |-
+          tools/docker/run.sh ./xenia-build.py build --config=Release \
+            --cmake-define CMAKE_C_COMPILER_LAUNCHER=ccache \
+            --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            --cmake-define XENIA_BUILD_TESTS=ON \
+            --cmake-define XE_THINLTO_CACHE_DIR=${{ github.workspace }}/build/thinlto-cache
+
+      # Debug keeps the assertions on, which the suites rely on.
+      - name: Unit tests (Debug)
+        run: |-
+          tools/docker/run.sh ./xenia-build.py test --config=Debug --continue \
+            --cmake-define CMAKE_C_COMPILER_LAUNCHER=ccache \
+            --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Compiler cache statistics
+        if: ${{ always() }}
+        run: tools/docker/run.sh ccache --show-stats || true
+
+      - name: Package the Release build
+        id: package
+        run: |-
+          binary=build/bin/Linux/Release/xenia_canary
+          if [ $(stat -c%s $binary) -le 100000 ]; then
+            echo "::error::Binary is too small."
+            exit 1
+          fi
+          mkdir -p artifacts
+          tar -C build/bin/Linux/Release -czf artifacts/ps360x-linux-x86_64.tar.gz \
+            xenia_canary $(cd build/bin/Linux/Release && ls libSDL3.so* 2>/dev/null)
+          echo "path=artifacts/ps360x-linux-x86_64.tar.gz" >> $GITHUB_OUTPUT
+
+      - name: Upload the Release build
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps360x-linux-x86_64
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
