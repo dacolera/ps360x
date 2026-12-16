@@ -10,19 +10,16 @@ from datetime import datetime
 from multiprocessing import Pool
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
-from argparse import ArgumentParser, ArgumentTypeError
-from glob import glob
-from json import dump as jsondump, load as jsonload, loads as jsonloads
+from argparse import ArgumentParser
+from json import dump as jsondump, load as jsonload
 import os
 from re import findall as re_findall
-from re import fullmatch as re_fullmatch
 import platform
 from shutil import rmtree, which
 import subprocess
 import sys
 import stat
 from time import monotonic
-from xml.etree import ElementTree
 import enum
 
 __author__ = "ben.vanik@gmail.com (Ben Vanik)"
@@ -103,149 +100,6 @@ def print_status(status: ResultStatus):
         print(f"{bcolors.FAIL}Error!{bcolors.ENDC}")
 
 
-# Detect if building on Android via Termux.
-host_linux_platform_is_android = False
-if sys.platform == "linux":
-    try:
-        host_linux_platform_is_android = subprocess.Popen(
-            ["uname", "-o"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True).communicate()[0] == "Android\n"
-    except Exception:
-        pass
-
-
-def import_subprocess_environment(args):
-    popen = subprocess.Popen(
-        args, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    variables, _ = popen.communicate()
-
-    envvars_to_save = (
-        "DEVENVDIR",
-        "INCLUDE",
-        "LIB",
-        "LIBPATH",
-        "PATH",
-        "PATHEXT",
-        "SYSTEMROOT",
-        "TEMP",
-        "TMP",
-        "VCINSTALLDIR",
-        "WindowsSdkDir",
-        "PROGRAMFILES",
-        "ProgramFiles(x86)",
-        "VULKAN_SDK"
-        "CC",
-        "CXX",
-        )
-
-    # Extract and parse environment variables from stdout
-    for line in variables.splitlines():
-        if line.find("=") != -1:
-            for envvar in envvars_to_save:
-                var, setting = line.split("=", 1)
-
-                var = var.upper()
-                envvar = envvar.upper()
-
-                if envvar == var:
-                    if envvar == "PATH":
-                        setting = f"{os.path.dirname(sys.executable)}{os.pathsep}{setting}"
-
-                    os.environ[var] = setting
-                    break
-
-VSVERSION_MINIMUM = 2022
-VS_GENERATOR_MAP = {
-    2022: "Visual Studio 17 2022",
-    2026: "Visual Studio 18 2026",
-}
-
-
-def get_vs_generator(vs_path, product_line_version, platform_type):
-    """Returns the CMake Visual Studio generator and optional platform toolset.
-
-    For newer VS versions, use the latest generator in the table with the newest
-    toolset found in the installation.
-    """
-    vs_generator = VS_GENERATOR_MAP.get(product_line_version)
-    if vs_generator:
-        return vs_generator, None
-    latest_known = max(VS_GENERATOR_MAP.keys())
-    vs_generator = VS_GENERATOR_MAP[latest_known]
-    print(f"  Note: VS {product_line_version} detected.")
-    print(f"  Using \"{vs_generator}\" generator with that instance.")
-    toolset = None
-    vc_dir = os.path.join(vs_path or "", "MSBuild", "Microsoft", "VC")
-    if os.path.isdir(vc_dir):
-        # Newest VC targets folder (e.g. v180)
-        vc_versions = sorted(
-            (d for d in os.listdir(vc_dir) if re_fullmatch(r"v\d+", d)),
-            key=lambda d: int(d[1:]))
-        for vc_version in reversed(vc_versions):
-            toolsets_dir = os.path.join(
-                vc_dir, vc_version, "Platforms", platform_type, "PlatformToolsets")
-            if not os.path.isdir(toolsets_dir):
-                continue
-            toolsets = sorted(
-                (d for d in os.listdir(toolsets_dir) if re_fullmatch(r"v\d+", d)),
-                key=lambda d: int(d[1:]))
-            if toolsets:
-                toolset = toolsets[-1]
-                break
-    print(f"  Using \"{toolset}\" toolset.")
-    return vs_generator, toolset
-
-
-def import_vs_environment():
-    """Finds the installed Visual Studio version and imports
-    interesting environment variables into os.environ.
-
-    Returns:
-      A version such as 2022 or None if no installation is found.
-    """
-
-    if sys.platform != "win32":
-        return None
-
-    version = None
-    install_path = None
-    env_tool_args = None
-
-    # Backslashes, so Windows finds it in the working directory even with
-    # NoDefaultCurrentDirectoryInExePath set
-    vswhere = subprocess.check_output(
-        "tools\\vswhere\\vswhere.exe -version \"[17,)\" -latest -prerelease -format json -utf8 -products"
-        " Microsoft.VisualStudio.Product.Enterprise"
-        " Microsoft.VisualStudio.Product.Professional"
-        " Microsoft.VisualStudio.Product.Community"
-        " Microsoft.VisualStudio.Product.BuildTools",
-        encoding="utf-8",
-    )
-    if vswhere:
-        vswhere = jsonloads(vswhere)
-    if vswhere and len(vswhere) > 0:
-        version = int(vswhere[0].get("catalog", {}).get("productLineVersion", VSVERSION_MINIMUM))
-        install_path = vswhere[0].get("installationPath", None)
-
-    if not version or not install_path:
-        return None
-
-    vsdevcmd_path = os.path.join(install_path, "Common7", "Tools", "VsDevCmd.bat")
-    if os.access(vsdevcmd_path, os.X_OK):
-        env_tool_args = [vsdevcmd_path, "-arch=amd64", "-host_arch=amd64", "&&", "set"]
-    else:
-        vcvars_path = os.path.join(install_path, "VC", "Auxiliary", "Build", "vcvarsall.bat")
-        env_tool_args = [vcvars_path, "x64", "&&", "set"]
-
-    # VsDevCmd launches PowerShell to send telemetry unless told not to.
-    os.environ["VSCMD_SKIP_SENDTELEMETRY"] = "1"
-    import_subprocess_environment(env_tool_args)
-    os.environ["VSVERSION"] = f"{version}"
-    return version
-
-
-vs_version = import_vs_environment()
-
 default_branch = "master"
 
 def setup_vulkan_sdk():
@@ -266,39 +120,16 @@ def setup_vulkan_sdk():
             print_warning(f"VULKAN_SDK is set to {existing_vulkan_sdk} but directory does not exist")
         return False
 
-    if sys.platform != "win32":
-        # On Linux, find spirv-opt in PATH and set VULKAN_SDK based on its location
-        spirv_opt_path = get_bin("spirv-opt")
-        if spirv_opt_path:
-            # spirv-opt is typically in $VULKAN_SDK/bin/, so get parent directory
-            spirv_bin_dir = os.path.dirname(spirv_opt_path)
-            vulkan_sdk = os.path.dirname(spirv_bin_dir)
-            os.environ["VULKAN_SDK"] = vulkan_sdk
-            print(f"Found Vulkan SDK at {vulkan_sdk} (from spirv-opt location)")
-            return True
-        return False
-
-    # Windows: Check if Vulkan SDK is installed at the default location
-    vulkan_base = "C:\\VulkanSDK"
-    if not os.path.exists(vulkan_base):
-        return False
-
-    try:
-        subdirs = [d for d in os.listdir(vulkan_base)
-                   if os.path.isdir(os.path.join(vulkan_base, d))]
-        if not subdirs:
-            return False
-
-        vulkan_sdk = os.path.join(vulkan_base, subdirs[0])
-        vulkan_bin = os.path.join(vulkan_sdk, "Bin")
-
+    # Find spirv-opt in PATH and set VULKAN_SDK based on its location
+    spirv_opt_path = get_bin("spirv-opt")
+    if spirv_opt_path:
+        # spirv-opt is typically in $VULKAN_SDK/bin/, so get parent directory
+        spirv_bin_dir = os.path.dirname(spirv_opt_path)
+        vulkan_sdk = os.path.dirname(spirv_bin_dir)
         os.environ["VULKAN_SDK"] = vulkan_sdk
-        os.environ["PATH"] = f"{vulkan_bin}{os.pathsep}{os.environ['PATH']}"
-
-        print(f"Found Vulkan SDK at {vulkan_sdk}")
+        print(f"Found Vulkan SDK at {vulkan_sdk} (from spirv-opt location)")
         return True
-    except Exception:
-        return False
+    return False
 
 
 def get_dir_newest_mtime(directory):
@@ -424,7 +255,7 @@ def has_bin(binary):
     """Checks whether the given binary is present.
 
     Args:
-      binary: binary name (without .exe, etc).
+      binary: binary name.
 
     Returns:
       True if the binary exists.
@@ -439,7 +270,7 @@ def get_bin(binary):
     """Checks whether the given binary is present and returns the path.
 
     Args:
-      binary: binary name (without .exe, etc).
+      binary: binary name.
 
     Returns:
       Full path to the binary or None if not found.
@@ -447,9 +278,6 @@ def get_bin(binary):
     for path in os.environ["PATH"].split(os.pathsep):
         path = path.strip("\"")
         exe_file = os.path.join(path, binary)
-        if os.path.isfile(exe_file) and os.access(exe_file, os.X_OK):
-            return exe_file
-        exe_file += ".exe"
         if os.path.isfile(exe_file) and os.access(exe_file, os.X_OK):
             return exe_file
     return None
@@ -547,7 +375,7 @@ def git_submodules_up_to_date(submodules):
     """Checks whether the submodules are checked out at their recorded commits.
 
     Reads each submodule's HEAD file directly, because git spawns a process per
-    submodule for sync, update and status, which takes seconds on Windows.
+    submodule for sync, update and status, which is slow.
 
     Args:
       submodules: Submodule paths to check, or an empty list for all of them.
@@ -827,7 +655,7 @@ def install_linux_dependencies():
     Returns:
       0 on success or when there is nothing to do, non-zero on error.
     """
-    if sys.platform != "linux" or host_linux_platform_is_android:
+    if sys.platform != "linux":
         return 0
 
     package_manager = next(
@@ -876,7 +704,7 @@ def install_linux_dependencies():
 
 
 def get_linux_compilers(cc=None):
-    """Picks the C and C++ compilers for a non-Windows build.
+    """Picks the C and C++ compilers for the Linux build.
 
     Args:
       cc: Toolchain from --cc ("clang" or "gcc"), or None.
@@ -936,16 +764,6 @@ def get_clang_format_binary():
     # Also check generic clang-format
     all_binaries.append("clang-format")
 
-    # Add Windows-specific paths
-    if sys.platform == "win32":
-        if "VCINSTALLDIR" in os.environ:
-            if is_amd64():
-                all_binaries.append(os.path.join(os.environ["VCINSTALLDIR"], "Tools", "Llvm", "x64", "bin", "clang-format.exe"))
-            elif is_arm():
-                all_binaries.append(os.path.join(os.environ["VCINSTALLDIR"], "Tools", "Llvm", "arm64", "bin", "clang-format.exe"))
-
-        all_binaries.append(os.path.join(os.environ["ProgramFiles"], "LLVM", "bin", "clang-format.exe"))
-
     # Find the highest version available
     best_binary = None
     best_version = 0
@@ -980,16 +798,6 @@ def get_clang_tidy_binary():
         binary = get_bin(name)
         if binary:
             return binary
-    if sys.platform == "win32":
-        install_dirs = [os.path.join(os.environ["ProgramFiles"], "LLVM")]
-        if "VCINSTALLDIR" in os.environ:
-            llvm_arch = "arm64" if is_arm() else "x64"
-            install_dirs.insert(0, os.path.join(
-                os.environ["VCINSTALLDIR"], "Tools", "Llvm", llvm_arch))
-        for install_dir in install_dirs:
-            binary = os.path.join(install_dir, "bin", "clang-tidy.exe")
-            if os.path.isfile(binary):
-                return binary
 
     print_error("clang-tidy is not on PATH. On Linux, xb setup installs it.")
 
@@ -1035,37 +843,16 @@ def write_single_config_compile_database(build_dir, config="Debug"):
     return tidy_dir
 
 
-def normalize_target_arch(value):
-    """Normalizes --target-arch values to canonical names (arm64, x64, or None)."""
-    v = value.lower()
-    if v in ("arm64", "aarch64", "a64"):
-        return "arm64"
-    if v in ("x64", "x86_64", "amd64", "x86"):
-        return "x64"
-    raise ArgumentTypeError(
-        f"unknown architecture '{value}' (expected: arm64, aarch64, a64, x64, amd64, x86_64, x86)")
-
 def is_amd64():
-    return normalize_target_arch(platform.machine()) in ("x64", "x86_64", "amd64", "x86")
+    return platform.machine().lower() in ("x64", "x86_64", "amd64", "x86")
 
-def is_arm():
-    return normalize_target_arch(platform.machine()) == "arm64"
-
-def get_build_dir(target_arch=None):
-    """Returns the Ninja build directory for the given target architecture.
-
-    Uses a separate directory when cross-compiling to avoid cache conflicts.
-    """
-    is_native_arm64 = platform.machine() in ("ARM64", "aarch64")
-    if target_arch == "arm64" and not is_native_arm64:
-        return "build-arm64"
-    if target_arch == "x64" and is_native_arm64:
-        return "build-x64"
+def get_build_dir():
+    """Returns the Ninja build directory."""
     return "build"
 
 
 def run_cmake_configure(build_type="Release", cc=None, build_tests=False,
-                        extra_args=None, target_arch=None):
+                        extra_args=None):
     """Runs cmake configure on the project.
 
     Args:
@@ -1073,80 +860,22 @@ def run_cmake_configure(build_type="Release", cc=None, build_tests=False,
       cc: C compiler to use (e.g. 'clang', 'gcc').
       build_tests: If True, enables building test suites.
       extra_args: Additional arguments to pass to cmake (e.g. -D flags).
-      target_arch: Target architecture override (e.g. 'arm64' for cross-compile).
 
     Returns:
       Return code from cmake.
     """
-    # Cross-compilation via --target-arch is only supported on Windows where
-    # we can locate the MSVC cross-compiler automatically.  On Linux it would
-    # silently produce a native build in a differently-named directory.
-    if target_arch is not None and sys.platform != "win32":
-        is_native_arm64 = platform.machine() in ("ARM64", "aarch64")
-        native_arch = "arm64" if is_native_arm64 else "x64"
-        if target_arch != native_arch:
-            print_error(
-                f"Cross-compilation (--target-arch {target_arch}) is only "
-                f"supported on Windows.\n"
-                f"  The current host architecture is {native_arch}.")
-            return 1
-
-    build_dir = get_build_dir(target_arch)
+    build_dir = get_build_dir()
     args = [
         "cmake",
         "-S", ".",
         "-B", build_dir,
         "-G", "Ninja Multi-Config",
     ]
-    if sys.platform != "win32":
-        c_compiler, cxx_compiler = get_linux_compilers(cc)
-        args += [
-            f"-DCMAKE_C_COMPILER={c_compiler}",
-            f"-DCMAKE_CXX_COMPILER={cxx_compiler}",
-        ]
-    elif platform.machine() in ("ARM64", "aarch64") or target_arch == "arm64":
-        # Determine the effective target and the appropriate compiler/environment.
-        is_native_arm64 = platform.machine() in ("ARM64", "aarch64")
-        if target_arch == "x64" and is_native_arm64:
-            # Cross-compiling from ARM64 to x64
-            target = "x64"
-            vcvars_arg = "arm64_amd64"
-            processor = "AMD64"
-            cl_glob = r"C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\HostARM64\x64\cl.exe"
-        else:
-            # Targeting ARM64 (native or cross-compile from x64)
-            target = "arm64"
-            vcvars_arg = "x64_arm64"
-            processor = "ARM64"
-            cl_glob = r"C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\arm64\cl.exe"
-
-        cl_paths = sorted(glob(cl_glob))
-        if cl_paths:
-            cl_exe = cl_paths[-1]
-            # Derive the VS install root from the compiler path:
-            # .../VC/Tools/MSVC/<ver>/bin/Host<x>/target<y>/cl.exe -> .../VC
-            vc_root = cl_exe
-            for _ in range(7):  # walk up 7 levels to VC/
-                vc_root = os.path.dirname(vc_root)
-            vcvarsall = os.path.join(vc_root, "Auxiliary", "Build", "vcvarsall.bat")
-            if os.path.exists(vcvarsall):
-                print(f"  Setting up {target.upper()} build environment via: {vcvarsall}")
-                cmd = f'"{vcvarsall}" {vcvars_arg} >nul 2>&1 && set'
-                result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-                if result.returncode == 0:
-                    for line in result.stdout.splitlines():
-                        if "=" in line:
-                            key, _, value = line.partition("=")
-                            os.environ[key] = value
-            args += [
-                "-DCMAKE_SYSTEM_NAME=Windows",
-                f"-DCMAKE_SYSTEM_PROCESSOR={processor}",
-                f"-DCMAKE_C_COMPILER={cl_exe.replace(os.sep, '/')}",
-                f"-DCMAKE_CXX_COMPILER={cl_exe.replace(os.sep, '/')}",
-            ]
-        else:
-            print(f"  WARNING: {target.upper()} cross-compiler not found. Install "
-                  f"'MSVC {target.upper()} build tools' in Visual Studio.")
+    c_compiler, cxx_compiler = get_linux_compilers(cc)
+    args += [
+        f"-DCMAKE_C_COMPILER={c_compiler}",
+        f"-DCMAKE_CXX_COMPILER={cxx_compiler}",
+    ]
     if build_tests:
         args += ["-DXENIA_BUILD_TESTS=ON"]
     if extra_args:
@@ -1166,8 +895,8 @@ def get_build_bin_path(args):
       A full path for the bin folder.
     """
     config = args["config"].title()
-    platform = "Windows" if sys.platform == "win32" else "Linux"
-    build_dir = get_build_dir(args.get("target_arch"))
+    platform = "Linux"
+    build_dir = get_build_dir()
     # Multi-config: <build_dir>/bin/<Platform>/<Config>
     return os.path.join(self_path, build_dir, "bin", platform, config)
 
@@ -1349,9 +1078,6 @@ class SetupCommand(Command):
             help_short="Setup the build environment.",
             *args, **kwargs)
         self.parser.add_argument(
-            "--target-arch", type=normalize_target_arch, default=None,
-            help="Target architecture (arm64/aarch64, x64/amd64/x86_64/x86).")
-        self.parser.add_argument(
             "--skip-deps", action="store_true",
             help="Don't install the system packages needed to build (Linux).")
 
@@ -1372,7 +1098,7 @@ class SetupCommand(Command):
                 return ret
 
         print("\n- running cmake configure...")
-        ret = run_cmake_configure(target_arch=args["target_arch"])
+        ret = run_cmake_configure()
         print_status(ResultStatus.SUCCESS if not ret else ResultStatus.FAILURE)
         return ret
 
@@ -1435,19 +1161,15 @@ class ConfigureCommand(Command):
             help_short="Runs cmake configure to update all projects.",
             *args, **kwargs)
         self.parser.add_argument(
-            "--cc", choices=["clang", "gcc", "msc"], default=None, help="Compiler toolchain")
+            "--cc", choices=["clang", "gcc"], default=None, help="Compiler toolchain")
         self.parser.add_argument(
             "--build-tests", action="store_true", default=False,
             help="Enables building test suites.")
-        self.parser.add_argument(
-            "--target-arch", type=normalize_target_arch, default=None,
-            help="Target architecture (arm64/aarch64, x64/amd64/x86_64/x86).")
 
     def execute(self, args, pass_args, cwd):
         print("Running cmake configure...\n")
         ret = run_cmake_configure(cc=args["cc"],
-                                  build_tests=args["build_tests"],
-                                  target_arch=args["target_arch"])
+                                  build_tests=args["build_tests"])
         print_status(ResultStatus.SUCCESS if not ret else ResultStatus.FAILURE)
 
         return ret
@@ -1462,7 +1184,7 @@ class BaseBuildCommand(Command):
             subparsers,
             *args, **kwargs)
         self.parser.add_argument(
-            "--cc", choices=["clang", "gcc", "msc"], default=None, help="Compiler toolchain")
+            "--cc", choices=["clang", "gcc"], default=None, help="Compiler toolchain")
         self.parser.add_argument(
             "--config", choices=["checked", "debug", "release"], default="debug",
             type=str.lower, help="Chooses the build configuration.")
@@ -1481,10 +1203,7 @@ class BaseBuildCommand(Command):
         self.parser.add_argument(
             "--cmake-define", dest="cmake_defines", action="append",
             default=[], metavar="KEY=VALUE",
-            help="Pass a CMake define (e.g. --cmake-define CMAKE_CXX_FLAGS=/DUSE_BCRYPT_RSA).")
-        self.parser.add_argument(
-            "--target-arch", type=normalize_target_arch, default=None,
-            help="Target architecture (arm64/aarch64, x64/amd64/x86_64/x86).")
+            help="Pass a CMake define (e.g. --cmake-define CMAKE_CXX_FLAGS=-DFOO).")
         self.parser.add_argument(
             "-j", "--jobs", type=int, default=None, metavar="N",
             help="Number of parallel build jobs (default: build tool's default).")
@@ -1498,13 +1217,12 @@ class BaseBuildCommand(Command):
             print("- running cmake configure...")
             ret = run_cmake_configure(build_type=config, cc=args["cc"],
                                       build_tests=args["build_tests"],
-                                      target_arch=args["target_arch"],
                                       extra_args=extra_args)
             if ret:
                 return ret
             print("")
 
-        build_dir = get_build_dir(args.get("target_arch"))
+        build_dir = get_build_dir()
         print("- building (%s):%s..." % (
             "all" if not len(args["target"]) else ", ".join(args["target"]),
             args["config"]))
@@ -1700,14 +1418,7 @@ class TestCommand(BaseBuildCommand):
                 print_error(f"Unable to find {test_targets[i]} - build it.")
                 return 1
 
-        # Prepare environment with Qt bin directory in PATH if available
         test_env = dict(os.environ)
-        qt_dir = os.environ.get("QT_DIR")
-        if qt_dir and sys.platform == "win32":
-            qt_bin = os.path.join(qt_dir, "bin")
-            if os.path.exists(qt_bin):
-                test_env["PATH"] = f"{qt_bin}{os.pathsep}{test_env['PATH']}"
-                print(f"- Qt bin directory added to PATH: {qt_bin}\n")
 
         # Run tests.
         any_failed = False
@@ -1810,9 +1521,8 @@ class GenTestsCommand(Command):
         ppc_objdump = os.path.join(binutils_path, "powerpc-none-elf-objdump")
         ppc_nm = os.path.join(binutils_path, "powerpc-none-elf-nm")
 
-        # Check if binutils exists (with .exe on Windows)
-        ppc_as_check = ppc_as + (".exe" if sys.platform == "win32" else "")
-        if not os.path.exists(ppc_as_check):
+        # Check if binutils exists
+        if not os.path.exists(ppc_as):
             print("Binaries are missing, binutils build required\n")
             binutils_dir = os.path.join("third_party", "binutils")
             shell_script = "build.sh"
@@ -1826,13 +1536,6 @@ class GenTestsCommand(Command):
                 os.chmod(shell_script, stat.S_IRUSR | stat.S_IWUSR |
                          stat.S_IXUSR | stat.S_IRGRP | stat.S_IROTH)
                 shell_call([f"./{shell_script}"])
-                os.chdir(original_dir)
-            elif sys.platform == "win32":
-                # On Windows, add Cygwin to PATH and run bash
-                cygwin_bin = r"C:\cygwin64\bin"
-                os.environ["PATH"] = f"{cygwin_bin}{os.pathsep}{os.environ['PATH']}"
-                os.chdir(binutils_dir)
-                shell_call(["bash", shell_script])
                 os.chdir(original_dir)
 
         test_src = os.path.join("src", "xenia", "cpu", "ppc", "testing")
@@ -1956,7 +1659,7 @@ class CleanCommand(Command):
     def execute(self, args, pass_args, cwd):
         print("Cleaning build artifacts...")
         # Clean all build directories
-        for build_dir in ["build", "build-arm64"]:
+        for build_dir in ["build"]:
             if os.path.isdir(build_dir):
                 print(f"- cleaning {build_dir}...")
                 subprocess.call(["cmake", "--build", build_dir, "--target", "clean"])
@@ -2105,9 +1808,9 @@ class LintCommand(Command):
                         difftemp,
                         ])
                     shell_call([
-                        "type" if sys.platform == "win32" else "cat",
+                        "cat",
                         difftemp,
-                        ], shell=True if sys.platform == "win32" else False)
+                        ], shell=False)
                     if os.path.exists(difftemp):
                         os.remove(difftemp)
                     print("")
@@ -2281,18 +1984,6 @@ class TidyCommand(Command):
             print_error("cmake didn't write compile_commands.json.")
             return 1
 
-        # On Windows the database holds cl.exe commands. Flags such as /GL and
-        # /MP do nothing under clang, which reports them as errors, and files
-        # with errors get no fixes. MSVC's offsetof is a reinterpret_cast that
-        # clang can't evaluate in static_assert or template arguments, so use
-        # the builtin one.
-        extra_args = []
-        if sys.platform == "win32":
-            extra_args = [
-                "--extra-arg=-Wno-unused-command-line-argument",
-                "--extra-arg=-D_CRT_USE_BUILTIN_OFFSETOF",
-            ]
-
         if args["files"]:
             missing = [file_path for file_path in args["files"]
                        if not os.path.isfile(file_path)]
@@ -2308,7 +1999,7 @@ class TidyCommand(Command):
                          not file_path.endswith("_test.cc")]
 
         # The checks come from .clang-tidy in the repository root.
-        command = [clang_tidy, "-p", database_dir, *extra_args]
+        command = [clang_tidy, "-p", database_dir]
         if args["fix"]:
             command.append("-fix")
 
@@ -2399,73 +2090,13 @@ class StubCommand(Command):
         return 0
 
 
-def find_vs_ide(requires=None):
-    """Returns (devenv_path, install_path, product_line_version) for the newest
-    Visual Studio IDE (Build Tools have no devenv.exe), or None.
-
-    The solution is generated for this same instance: newer Build Tools can win
-    vswhere's -latest while the IDE is older, and an older IDE cannot open a
-    solution generated for a newer VS.
-    """
-    args = [os.path.join(self_path, "tools", "vswhere", "vswhere.exe"),
-            "-version", "[17,)", "-latest", "-prerelease", "-format", "json",
-            "-utf8", "-products",
-            "Microsoft.VisualStudio.Product.Enterprise",
-            "Microsoft.VisualStudio.Product.Professional",
-            "Microsoft.VisualStudio.Product.Community"]
-    if requires:
-        args += ["-requires", requires]
-    try:
-        instances = jsonloads(subprocess.check_output(args, encoding="utf-8") or "[]")
-    except (OSError, subprocess.CalledProcessError, ValueError):
-        return None
-    for instance in instances:
-        install_path = instance.get("installationPath", "")
-        devenv = os.path.join(install_path, "Common7", "IDE", "devenv.exe")
-        if install_path and os.path.isfile(devenv):
-            version = int(instance.get("catalog", {}).get(
-                "productLineVersion", VSVERSION_MINIMUM))
-            return devenv, install_path, version
-    return None
-
-
 def find_clion_binary():
     """Returns the CLion launcher found on PATH, or None.
-
-    shutil.which applies PATHEXT on Windows, so clion64.exe / clion.cmd are
-    found rather than JetBrains Toolbox's extensionless bash stub.
     """
-    candidates = ("clion64", "clion") if sys.platform == "win32" else ("clion", "clion.sh")
-    for candidate in candidates:
+    for candidate in ("clion", "clion.sh"):
         path = which(candidate)
         if path:
             return path
-    return None
-
-
-def clion_toolchain_status():
-    """Returns "missing" if CLion has no MSVC toolchain, "stale" if every MSVC
-    toolchain points at a VS installation without vcvarsall.bat, else None
-    (usable or unknown). Read-only check of CLion's global config.
-    """
-    if sys.platform != "win32" or not os.environ.get("APPDATA"):
-        return None
-    configs = glob(os.path.join(os.environ["APPDATA"], "JetBrains", "CLion*",
-                                "options", "windows", "toolchains.xml"))
-    if not configs:
-        return None
-    try:
-        # Most recently used install; a lexicographic sort breaks on 2025.10 vs 2025.2.
-        toolchains = ElementTree.parse(max(configs, key=os.path.getmtime)).iter("toolchain")
-        paths = [tc.get("toolSetPath") for tc in toolchains if tc.get("toolSetKind") == "MSVC"]
-    except (OSError, ElementTree.ParseError):
-        return None
-    if not paths:
-        return "missing"
-    # An entry without a path is left to CLion's own detection.
-    if all(path and not os.path.isfile(os.path.join(
-            path, "VC", "Auxiliary", "Build", "vcvarsall.bat")) for path in paths):
-        return "stale"
     return None
 
 
@@ -2480,11 +2111,8 @@ class DevenvCommand(Command):
             help_short="Launches the development environment.",
             *args, **kwargs)
         self.parser.add_argument(
-            "--target-arch", type=normalize_target_arch, default=None,
-            help="Target architecture (arm64/aarch64, x64/amd64/x86_64/x86).")
-        self.parser.add_argument(
-            "--ide", choices=["auto", "vs", "clion"], default="auto",
-            help="IDE to launch (default: auto, i.e. VS IDE if installed, else CLion if installed).")
+            "--ide", choices=["auto", "clion"], default="auto",
+            help="IDE to launch (default: auto, i.e. CLion if installed).")
         self.parser.add_argument(
             "--clion-path", default=None,
             help="Path to the CLion launcher to use instead of PATH discovery "
@@ -2493,12 +2121,8 @@ class DevenvCommand(Command):
     def execute(self, args, pass_args, cwd):
         ide = args.get("ide", "auto")
         clion_path = args.get("clion_path", None)
-        target_arch = args.get("target_arch", None)
 
         if clion_path:
-            if ide == "vs":
-                print_error("--clion-path cannot be combined with --ide=vs.")
-                return 1
             ide = "clion"
             clion_bin = os.path.abspath(os.path.expanduser(clion_path))
             if not os.path.isfile(clion_bin):
@@ -2506,44 +2130,15 @@ class DevenvCommand(Command):
                 return 1
         else:
             clion_bin = find_clion_binary()
-        vs_ide = find_vs_ide() if sys.platform == "win32" and ide != "clion" else None
         if ide == "auto":
-            if vs_ide:
-                ide = "vs"
-            elif clion_bin:
+            if clion_bin:
                 ide = "clion"
-            elif sys.platform == "win32" and not vs_version:
-                print_error("Visual Studio is not installed.")
-                return 1
 
         if ide == "clion":
             print("Preparing CLion...")
-            if sys.platform == "win32" and not vs_version:
-                print_warning("No Visual Studio or Build Tools installation found. "
-                              "CLion needs their MSVC toolchain - install the Build "
-                              "Tools via the Visual Studio Installer.")
             create_clion_workspace()
-            toolchain_status = clion_toolchain_status()
-            if toolchain_status == "stale":
-                print_warning("CLion's Visual Studio toolchain points at a removed or incomplete "
-                              "VS installation (e.g. uninstalled VS IDE or missing C++ workload). "
-                              "In CLion: Settings > Build, Execution, Deployment > Toolchains > "
-                              "remove the stale entry so it redetects the current install, "
-                              "then reload.")
-            elif toolchain_status == "missing":
-                print_warning("CLion has no MSVC (Visual Studio) toolchain configured. In CLion: "
-                              "Settings > Build, Execution, Deployment > Toolchains > "
-                              "add (+) a Visual Studio toolchain, then reload.")
-            clion_build_dir = get_build_dir(target_arch)
-            if clion_build_dir != "build":
-                print_warning(
-                    f"--target-arch={target_arch} configures the "
-                    f"'{clion_build_dir}' directory, but the generated CLion "
-                    f"workspace profiles always use 'build'. CLion will not "
-                    f"use this configuration unless you configure "
-                    f"'{clion_build_dir}' as a profile manually.")
             print("\n- running cmake configure...")
-            ret = run_cmake_configure(target_arch=target_arch)
+            ret = run_cmake_configure()
             if ret:
                 return ret
             if not clion_bin:
@@ -2553,14 +2148,11 @@ class DevenvCommand(Command):
                 return 0
             print("\n- launching CLion...")
             try:
-                # Detached, so xb does not wait for the IDE to exit. A .cmd
-                # launcher (e.g. JetBrains Toolbox) is run through cmd.exe by
-                # CreateProcess itself.
+                # Detached, so xb does not wait for the IDE to exit.
                 subprocess.Popen(
                     [clion_bin, self_path],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, start_new_session=True,
-                    creationflags=subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0)
+                    stderr=subprocess.DEVNULL, start_new_session=True)
             except OSError as e:
                 print_error(f"Failed to launch '{clion_bin}': {e}")
                 print("Open the project root in CLion manually.")
@@ -2569,93 +2161,10 @@ class DevenvCommand(Command):
             print("")
             return 0
 
-        if ide == "vs":
-            if not vs_ide:
-                print_error("Visual Studio IDE (devenv.exe) not found; Build Tools alone "
-                            "have no IDE." + (" Use --ide=clion instead." if clion_bin else ""))
-                return 1
-            print("Launching Visual Studio...")
-            # Visual Studio opens its own solution below, so the Ninja build
-            # tree is left for the build command to configure.
-            print("\n- launching devenv...")
-            # Generate a VS .sln for IDE use (normal builds still use Ninja)
-            is_native_arm64 = platform.machine() in ("ARM64", "aarch64")
-            # Determine the effective target architecture
-            if target_arch == "arm64":
-                vs_arch = "ARM64"
-            elif target_arch == "x64":
-                vs_arch = "x64"
-            elif is_native_arm64:
-                vs_arch = "ARM64"
-            else:
-                vs_arch = "x64"
-
-            is_cross = (vs_arch == "ARM64" and not is_native_arm64)
-            vs_build_dir = os.path.join(get_build_dir(target_arch), "vs-" + vs_arch.lower())
-
-            cmake_args = [
-                "cmake",
-                "-S", ".",
-                "-B", vs_build_dir,
-                "-A", vs_arch,
-                "-DXENIA_BUILD_TESTS=ON",
-            ]
-
-            if is_cross:
-                # Cross-compiling from x64 to ARM64: the IDE that opens the
-                # solution must itself have the ARM64 C++ tools.
-                vs_ide = find_vs_ide("Microsoft.VisualStudio.Component.VC.Tools.ARM64")
-                if not vs_ide:
-                    print_error(
-                        "No Visual Studio IDE with ARM64 C++ build tools found.\n"
-                        "  Install the 'MSVC ARM64/ARM64EC build tools' component\n"
-                        "  via the Visual Studio Installer.")
-                    return 1
-            devenv_bin, ide_path, ide_version = vs_ide
-
-            # Always pass the Visual Studio generator explicitly. Without -G,
-            # CMake falls back to the CMAKE_GENERATOR environment variable
-            # (commonly set to Ninja), which rejects -A and fails with
-            # "Generator Ninja does not support platform specification".
-            vs_generator, toolset = get_vs_generator(
-                ide_path, ide_version, "ARM64" if is_cross else "x64")
-            toolset_parts = [toolset] if toolset else []
-            if is_cross:
-                toolset_parts.append("host=x64")
-                cmake_args.append("-DCMAKE_SYSTEM_PROCESSOR=ARM64")
-            if toolset_parts:
-                cmake_args += ["-T", ",".join(toolset_parts)]
-            cmake_args += ["-G", vs_generator,
-                           f"-DCMAKE_GENERATOR_INSTANCE={ide_path}"]
-
-            ret = subprocess.call(cmake_args)
-            # VS 2026+ generates .slnx, older versions generate .sln
-            sln_path = os.path.join(vs_build_dir, "xenia.slnx")
-            if not os.path.exists(sln_path):
-                sln_path = os.path.join(vs_build_dir, "xenia.sln")
-            if ret != 0 or not os.path.exists(sln_path):
-                print_error(f"Failed to generate VS solution. Check cmake output above.")
-                return 1
-            print(f"Opening {sln_path} in Visual Studio...")
-            try:
-                # Detached, so xb does not wait for the IDE to exit.
-                subprocess.Popen(
-                    [devenv_bin, sln_path],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    creationflags=subprocess.DETACHED_PROCESS)
-            except OSError as e:
-                print_error(f"Failed to launch '{devenv_bin}': {e}")
-                return 1
-            print("")
-
-            return 0
-
-        # Fallback: no IDE detected (e.g. auto with Build Tools only, or Linux
-        # without CLion).
+        # Fallback: no IDE detected (e.g. Linux without CLion).
         print("IDE not detected. CMakeLists.txt is in the project root.")
         print("\n- running cmake configure...")
-        ret = run_cmake_configure(target_arch=target_arch)
+        ret = run_cmake_configure()
         if ret:
             return ret
         print("")
