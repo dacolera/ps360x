@@ -36,8 +36,7 @@ DEFINE_bool(
     "GPU");
 DEFINE_path(shader_output, "", "Output shader file path.", "GPU");
 DEFINE_string(shader_output_type, "ucode",
-              "Translator to use: [ucode, spirv, spirvtext].",
-              "GPU");
+              "Translator to use: [ucode, spirv, spirvtext].", "GPU");
 DEFINE_string(
     vertex_shader_output_type, "",
     "Type of the host interface to produce the vertex or domain shader for: "
