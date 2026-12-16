@@ -31,6 +31,24 @@ DEFINE_path(canary_output, "",
             "rewritten every 30 frames.",
             "Canary");
 
+DEFINE_string(debug_skip_draws, "",
+              "For finding the draw behind a rendering bug: skips the draws "
+              "with these indices, counted from 0 after each frame swap, as a "
+              "range such as 120-180 or a single index. Bisect over a GPU "
+              "trace with xenia-gpu-vulkan-trace-dump.",
+              "GPU.Debug");
+DEFINE_int32(debug_log_draw, -1,
+             "Logs the shaders and textures of the draw with this index, "
+             "counted from 0 after each frame swap, with the shader "
+             "disassembly. With log_file set, the first 64 KiB of memory of "
+             "each texture is also written next to the log, as "
+             "draw<N>_tf<index>_<address>.bin. -1 logs nothing.",
+             "GPU.Debug");
+DEFINE_bool(debug_count_draws, false,
+            "Logs the number of draws of each frame at its swap, for "
+            "debug_skip_draws.",
+            "GPU.Debug");
+
 DEFINE_path(
     dump_shaders, "",
     "For shader debugging, path to dump GPU shaders to as they are compiled.",

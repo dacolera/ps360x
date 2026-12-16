@@ -18,6 +18,10 @@ DECLARE_string(trace_gpu_frames);
 DECLARE_string(canary_frames);
 DECLARE_path(canary_output);
 
+DECLARE_string(debug_skip_draws);
+DECLARE_bool(debug_count_draws);
+DECLARE_int32(debug_log_draw);
+
 DECLARE_path(dump_shaders);
 
 DECLARE_bool(vsync);

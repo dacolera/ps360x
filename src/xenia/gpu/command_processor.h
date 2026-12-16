@@ -729,6 +729,14 @@ class CommandProcessor {
 
   uint32_t counter_ = 0;
 
+  // debug_skip_draws: draws since the last swap, and the range to skip.
+  uint32_t debug_draw_index_ = 0;
+  uint32_t debug_skip_draws_first_ = UINT32_MAX;
+  uint32_t debug_skip_draws_last_ = 0;
+  // debug_log_draw: logs the state of one draw after it was issued, when its
+  // shaders have been analyzed.
+  void LogDebugDraw(uint32_t draw_index) const;
+
   uint32_t primary_buffer_ptr_ = 0;
   uint32_t primary_buffer_size_ = 0;
 
