@@ -70,6 +70,6 @@ jobs:
           CC: clang-${{ inputs.llvm_version }}
           CXX: clang++-${{ inputs.llvm_version }}
         run: |-
-          ./xenia-build.py test --config=Debug \
+          ./xenia-build.py test --config=Debug --continue \
             --cmake-define CMAKE_C_COMPILER_LAUNCHER=ccache \
             --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache
