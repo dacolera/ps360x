@@ -688,6 +688,11 @@ bool COMMAND_PROCESSOR::ExecutePacketType3_XE_SWAP(uint32_t packet,
 
   FlushReadbackIfPending();
 
+  if (cvars::debug_count_draws) {
+    XELOGI("Frame {}: {} draws", counter_, debug_draw_index_);
+  }
+  debug_draw_index_ = 0;
+
   COMMAND_PROCESSOR::IssueSwap(frontbuffer_ptr, frontbuffer_width,
                                frontbuffer_height);
   graphics_system_->OnGuestSwap();
@@ -1127,6 +1132,14 @@ bool COMMAND_PROCESSOR::ExecutePacketType3Draw(
   // we don't support yet.
   reader_.AdvanceRead(count_remaining * sizeof(uint32_t));
 
+  // debug_skip_draws drops the draw as if it had been culled.
+  uint32_t debug_draw_index = debug_draw_index_++;
+  if (draw_succeeded && debug_draw_index >= debug_skip_draws_first_ &&
+      debug_draw_index <= debug_skip_draws_last_) {
+    COMMAND_PROCESSOR::OnVIZSurveyDraw(false);
+    return true;
+  }
+
   if (draw_succeeded) {
     // A consumer draw whose survey is still outstanding runs under the
     // backend's predicate instead of blocking. Surveys themselves are
@@ -1138,6 +1151,9 @@ bool COMMAND_PROCESSOR::ExecutePacketType3Draw(
           xenos::IsMajorModeExplicit(vgt_draw_initiator.major_mode,
                                      vgt_draw_initiator.prim_type));
       viz_draw_predicate_ = {};
+      if (int32_t(debug_draw_index) == cvars::debug_log_draw) {
+        LogDebugDraw(debug_draw_index);
+      }
       if (!draw_succeeded) {
         XELOGE("{}({}, {}, {}): Failed in backend", opcode_name,
                vgt_draw_initiator.num_indices,

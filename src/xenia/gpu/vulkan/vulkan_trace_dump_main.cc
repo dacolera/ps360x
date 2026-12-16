@@ -8,11 +8,14 @@
  */
 
 #include "xenia/base/console_app_main.h"
+#include "xenia/base/cvar.h"
 #include "xenia/base/logging.h"
 #include "xenia/gpu/trace_dump.h"
 #include "xenia/gpu/vulkan/vulkan_command_processor.h"
 #include "xenia/gpu/vulkan/vulkan_graphics_system.h"
 #include "xenia/ui/vulkan/vulkan_provider.h"
+
+DECLARE_path(log_file);
 
 namespace xe {
 namespace gpu {
@@ -50,8 +53,21 @@ class VulkanTraceDump : public TraceDump {
 };
 
 int trace_dump_main(const std::vector<std::string>& args) {
-  VulkanTraceDump trace_dump;
-  return trace_dump.Main(args);
+  // Console apps leave logging off on Linux. With --log_file the replay's log
+  // is kept, which the GPU.Debug options such as debug_log_draw write to.
+  const bool logging = !cvars::log_file.empty();
+  if (logging) {
+    xe::InitializeLogging("xenia-gpu-vulkan-trace-dump");
+  }
+  int result;
+  {
+    VulkanTraceDump trace_dump;
+    result = trace_dump.Main(args);
+  }
+  if (logging) {
+    xe::ShutdownLogging();
+  }
+  return result;
 }
 
 }  // namespace vulkan

@@ -10,15 +10,18 @@
 #include "xenia/gpu/command_processor.h"
 
 #include <algorithm>
+#include <cstdio>
 
 #include "third_party/fmt/include/fmt/format.h"
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
 #include "xenia/base/cvar.h"
+#include "xenia/base/filesystem.h"
 #include "xenia/base/logging.h"
 #include "xenia/base/profiling.h"
 #include "xenia/gpu/gpu_flags.h"
 #include "xenia/gpu/graphics_system.h"
+#include "xenia/memory.h"
 #include "xenia/gpu/packet_disassembler.h"
 #include "xenia/gpu/sampler_info.h"
 #include "xenia/gpu/shared_memory.h"
@@ -134,6 +137,8 @@ DEFINE_bool(
     "than after every export draw, but each such wait is still costly.",
     "GPU");
 
+DECLARE_path(log_file);
+
 namespace xe {
 namespace gpu {
 
@@ -210,7 +215,77 @@ CommandProcessor::CommandProcessor(GraphicsSystem* graphics_system,
 
 CommandProcessor::~CommandProcessor() = default;
 
+void CommandProcessor::LogDebugDraw(uint32_t draw_index) const {
+  XELOGI("Draw {} of frame {}", draw_index, counter_);
+  for (const Shader* shader : {active_vertex_shader_, active_pixel_shader_}) {
+    if (!shader) {
+      continue;
+    }
+    XELOGI("  {} shader {:016X}",
+           shader->type() == xenos::ShaderType::kVertex ? "vertex" : "pixel",
+           shader->ucode_data_hash());
+    for (const Shader::TextureBinding& binding : shader->texture_bindings()) {
+      xenos::xe_gpu_texture_fetch_t fetch =
+          register_file_->GetTextureFetch(binding.fetch_constant);
+      XELOGI(
+          "    tf{}: dimension {} format {} {} {}x{}x{} pitch {} base {:08X} "
+          "mip {:08X} mips {}-{} packed {} endian {} sign {}{}{}{} swizzle "
+          "{:03X} exp {} filter mag {} min {} mip {} aniso {} clamp {}{}{} "
+          "lod bias {} words {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}",
+          binding.fetch_constant, uint32_t(fetch.dimension),
+          uint32_t(fetch.format), fetch.tiled ? "tiled" : "linear",
+          fetch.size_2d.width + 1, fetch.size_2d.height + 1,
+          fetch.size_2d.stack_depth + 1, fetch.pitch << 5,
+          fetch.base_address << 12, fetch.mip_address << 12,
+          uint32_t(fetch.mip_min_level), uint32_t(fetch.mip_max_level),
+          uint32_t(fetch.packed_mips), uint32_t(fetch.endianness),
+          uint32_t(fetch.sign_x), uint32_t(fetch.sign_y),
+          uint32_t(fetch.sign_z), uint32_t(fetch.sign_w),
+          uint32_t(fetch.swizzle), int32_t(fetch.exp_adjust),
+          uint32_t(fetch.mag_filter), uint32_t(fetch.min_filter),
+          uint32_t(fetch.mip_filter), uint32_t(fetch.aniso_filter),
+          uint32_t(fetch.clamp_x), uint32_t(fetch.clamp_y),
+          uint32_t(fetch.clamp_z), int32_t(fetch.lod_bias), fetch.dword_0,
+          fetch.dword_1, fetch.dword_2, fetch.dword_3, fetch.dword_4,
+          fetch.dword_5);
+      // The raw memory of the texture, for decoding outside: 64 KiB from the
+      // base, which covers small textures with their tiling padding.
+      if (!cvars::log_file.empty() && fetch.base_address) {
+        std::filesystem::path raw_path = cvars::log_file;
+        raw_path.replace_filename(fmt::format("draw{}_tf{}_{:08X}.bin",
+                                              draw_index,
+                                              binding.fetch_constant,
+                                              fetch.base_address << 12));
+        FILE* raw_file = xe::filesystem::OpenFile(raw_path, "wb");
+        if (raw_file) {
+          uint32_t raw_base = fetch.base_address << 12;
+          std::fwrite(memory_->TranslatePhysical(raw_base), 1,
+                      std::min(uint32_t(64 * 1024), 0x20000000 - raw_base),
+                      raw_file);
+          std::fclose(raw_file);
+        }
+      }
+    }
+    XELOGI("{}", shader->ucode_disassembly());
+  }
+}
+
 bool CommandProcessor::Initialize() {
+  if (!cvars::debug_skip_draws.empty()) {
+    unsigned int first = 0, last = 0;
+    int fields = std::sscanf(cvars::debug_skip_draws.c_str(), "%u-%u", &first,
+                             &last);
+    if (fields >= 1) {
+      debug_skip_draws_first_ = first;
+      debug_skip_draws_last_ = fields == 2 ? last : first;
+      XELOGW("Skipping draws {} to {} of each frame (debug_skip_draws)",
+             debug_skip_draws_first_, debug_skip_draws_last_);
+    } else {
+      XELOGE("Ignoring debug_skip_draws \"{}\", expected A-B or A",
+             cvars::debug_skip_draws);
+    }
+  }
+
   // Initialize the gamma ramps to their default (linear) values - taken from
   // what games set when starting with the sRGB (return value 1)
   // VdGetCurrentDisplayGamma.
