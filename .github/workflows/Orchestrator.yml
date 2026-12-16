@@ -88,6 +88,14 @@ jobs:
             --cmake-define CMAKE_C_COMPILER_LAUNCHER=ccache \
             --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache
 
+      # Level N0: the PPC instruction tests, assembled with the PowerPC binutils
+      # of the build image and run on the Release build (the Debug one takes
+      # far longer on the 170k generated cases).
+      - name: PPC instruction tests (N0)
+        run: |-
+          tools/docker/run.sh bash -c './xenia-build.py gentests >/dev/null &&
+            build/bin/Linux/Release/xenia-cpu-ppc-tests'
+
       # Level N2. The traces carry game data, so they stay on the runner, in
       # the directory its .env file names as PS360X_CANARY_DIR. A runner
       # without them fails the job: skipping would pass without testing.
