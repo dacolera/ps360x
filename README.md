@@ -1,75 +1,133 @@
-<p align="center">
-    <a href="https://github.com/xenia-canary/xenia-canary/tree/canary_experimental/assets/icon">
-        <img height="256px" src="https://raw.githubusercontent.com/xenia-canary/xenia/master/assets/icon/256.png" />
-    </a>
-</p>
+# ps360x
 
-<h1 align="center">Xenia Canary - Xbox 360 Emulator</h1>
+Emulador de Xbox 360 derivado do [Xenia Canary](https://github.com/xenia-canary/xenia-canary),
+com um objetivo só: **evoluir a emulação até rodar como homebrew nativo no PS5.**
 
-Xenia Canary is an experimental fork of the Xenia emulator. For more information, see the
-[Xenia Canary wiki](https://github.com/xenia-canary/xenia-canary/wiki).
+O caminho até lá passa por Linux. Todo o desenvolvimento, todos os testes e
+toda a proteção contra regressões acontecem no Linux x86-64 com Vulkan, que é
+o ambiente mais próximo do PS5 que dá para depurar com conforto: mesma
+arquitetura de CPU (x86-64, Zen 2 no console), mesma API gráfica (Vulkan via
+RADV) e as mesmas ferramentas de build (Clang, CMake, Ninja).
 
-Come chat with us about **emulator-related topics** on [Discord](https://discord.gg/Q9mxZf9).
-For developer chat join `#dev` but stay on topic. Lurking is not only fine, but encouraged!
-Please check the [FAQ](https://github.com/xenia-canary/xenia-canary/wiki/FAQ) page before asking questions.
-We've got jobs/lives/etc, so don't expect instant answers.
+## Alvos
 
-Discussing illegal activities will get you banned.
+| Alvo | Papel | Situação |
+| ---- | ----- | -------- |
+| Linux x86-64 + Vulkan | desenvolvimento, CI e suíte canário | em uso |
+| PS5 (homebrew nativo) | destino final | ainda não iniciado |
 
-## Status
+**Fora do escopo, e removidos do código:** Windows, Direct3D 12, DXBC,
+XAudio2, XInput, OpenGL, macOS, Android e o JIT ARM64 (a64). Nada disso volta:
+cada linha mantida precisa servir ao Linux ou ao PS5.
 
-Buildbot | Status | Releases
--------- | ------ | --------
-Canary (🪟, 🐧) | [![CI](https://github.com/xenia-canary/xenia-canary/actions/workflows/Orchestrator.yml/badge.svg?branch=canary_experimental)](https://github.com/xenia-canary/xenia-canary/actions/workflows/Orchestrator.yml/badge.svg?branch=canary_experimental) [![Codacy Badge](https://app.codacy.com/project/badge/Grade/cd506034fd8148309a45034925648499)](https://app.codacy.com/gh/xenia-canary/xenia-canary/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade) | [Latest](https://github.com/xenia-canary/xenia-canary/releases/latest) ◦ [All](https://github.com/xenia-canary/xenia-canary/releases) ◦ [Old](https://github.com/xenia-canary/xenia-canary-releases/releases)
+## Por que Linux primeiro
 
-### Experimental Netplay
+O port do PS5 segue o molde do port já feito para o
+[Keisho/ModelX](https://github.com/dacolera/ModelX) (pasta `ps5/` daquele
+repositório): SDK `ps5-payload`, Vulkan pelo RADV do projeto PS5_Vulkan (Mesa
+com winsys do PS5, linkado de forma estática) e título empacotado como fake
+SELF. Aquele port deixou claras as restrições do console, e elas guiam o
+desenho daqui desde já:
 
-Buildbot | Status | Releases
--------- | ------ | --------
-Windows | [![Codacy Badge](https://app.codacy.com/project/badge/Grade/d814c4b6aa444dcc9c1631e0224b2739)](https://app.codacy.com/gh/AdrianCassar/xenia-canary/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade) | [Latest](https://github.com/AdrianCassar/xenia-canary/releases/latest)
+- **W^X obrigatório.** Um título não mapeia memória anônima executável. O JIT
+  usa memória compartilhada de JIT com duas visões (uma RW para escrever, uma
+  RX para executar), e a visão RX precisa ficar a no máximo 2 GB do `.text`.
+- **JIT só como root.** O processo precisa ser elevado por um helper residente
+  (etaHEN, Lapy ou PS5SX2 Helper). O Xenia não tem interpretador de PowerPC,
+  então sem o helper o ps360x não roda no console.
+- **Páginas de 16 KB.** O Xenia protege páginas de 4 KB do guest para saber
+  quando texturas e regiões vigiadas mudam. No PS5 essa granularidade precisa
+  ser emulada. É o maior risco técnico do port.
+- **Vulkan sem loader.** O driver vem linkado no executável; as funções são
+  obtidas de `vk_icdGetInstanceProcAddr` e a imagem sai por `VK_KHR_display`,
+  com extent fixo de 3840x2160. O RADV do PS5 tem uma única fila gráfica e não
+  tem recursos esparsos.
+- **Custos escondidos.** `CPUID` é interceptado pelo sistema e caro, ler o
+  relógio é syscall, e `exit()` derruba o título como se fosse um crash.
 
-## Quickstart
+Toda mudança de plataforma entra primeiro numa camada isolada e é exercitada
+no Linux, de preferência num modo que simula essas restrições, antes de chegar
+ao console.
 
-See the [Quickstart](https://github.com/xenia-canary/xenia-canary/wiki/Quickstart) page.
+## Proteção contra regressões
 
-## FAQ
+A metodologia vem do [Saton](https://github.com/dacolera/saton): nada entra
+na `master` sem passar pelos níveis abaixo, e o resultado de cada jogo é
+registrado em baselines versionadas. Jogos, BIOS, chaves, firmware e traces
+**nunca** entram no repositório; só nomes e hashes.
 
-See the [frequently asked questions](https://github.com/xenia-canary/xenia-canary/wiki/FAQ) page.
+| Nível | O que verifica | Onde roda | Situação |
+| ----- | -------------- | --------- | -------- |
+| N0 | suítes unitárias (`xenia-base-tests`, `xenia-cpu-tests`, `xenia-kernel-tests`) e os testes de instruções PPC | CI e antes de todo PR | no CI |
+| N1 | o core só chama o que a camada de plataforma oferece (checagem de símbolos no estilo do `check-core` do Saton) e o build com as restrições do PS5 simuladas | CI | planejado |
+| N2 | canário de GPU: replay de traces capturados de jogos, que é determinístico; hash de cada quadro comparado com a baseline | local | planejado |
+| N3 | canário de jogos: execução sem janela, controlada por socket, com relógio fixo e entrada roteirizada; cada jogo termina como `ok`, `crash`, `hang`, `black` ou `frozen` | local | planejado |
+| N4 | biblioteca inteira, ao fechar um marco; quem cai de `ok` roda de novo para separar instabilidade de regressão | local | planejado |
+| N5 | bench sem interface no próprio PS5, com log por TCP: mede se o console segura a velocidade antes de portar o resto | console | planejado |
 
-## Game Compatibility
+Regras que valem para todos os níveis:
 
-See the [Game compatibility list](https://github.com/xenia-canary/game-compatibility/issues)
-for currently tracked games, and feel free to contribute your own updates,
-screenshots, and information there following the [existing conventions](https://github.com/xenia-canary/game-compatibility/blob/canary/README.md).
+- Um jogo que estava `ok` e passou a qualquer outro estado é **REGRESSION** e
+  bloqueia o merge.
+- Imagens que mudaram sem mudar o resultado não bloqueiam, mas são olhadas
+  uma a uma. Se melhoraram, a baseline é atualizada no próprio PR, em commit
+  separado, com o motivo no corpo.
+- Diferente do Saton, o Xenia é multithread e não reproduz a execução bit a
+  bit. Por isso o N3 compara imagens com hash perceptual e tolerância, e o
+  hash exato fica para o N2, onde o replay é determinístico.
+- Saídas grandes (capturas, traces, relatórios) ficam fora do repositório e
+  fora do disco do sistema.
 
-## Building
+## Como contribuir
 
-See [building.md](docs/building.md) for setup and information about the
-`xb` script. When writing code, check the [style guide](docs/style_guide.md)
-and be sure to run clang-format!
+- Toda mudança começa numa branch nova criada a partir de `origin/master`
+  atualizada (`git fetch origin` antes). Nunca há commit direto na `master`.
+- Nomes de branch com prefixo: `feat/`, `fix/`, `perf/`, `docs/`, `tools/`.
+- Mensagens de commit em inglês, no imperativo e sem prefixo `[Tag]`, por
+  exemplo `Drop the Direct3D 12 backend`. O corpo explica em prosa o que mudou
+  no hardware emulado, a causa e o efeito no canário. O CI recusa assuntos com
+  `[Tag]`.
+- Travessão e meia-risca são proibidos em qualquer texto do projeto, commits
+  incluídos. Use vírgula, dois-pontos ou parênteses.
+- O merge é feito por pull request, depois de N0 verde no CI e da suíte
+  canário sem REGRESSION.
+- Antes de escrever código, leia o [guia de estilo](docs/style_guide.md) e
+  rode o `clang-format`.
 
-## Contributors Wanted!
+## Compilando
 
-Have some spare time, know advanced C++, and want to write an emulator?
-Contribute! There's a ton of work that needs to be done, a lot of which
-is wide open greenfield fun.
+Só Linux x86-64, com Clang 20. O passo a passo completo, com as dependências,
+está em [docs/building.md](docs/building.md).
 
-**For general rules and guidelines please see [CONTRIBUTING.md](.github/CONTRIBUTING.md).**
+```sh
+git clone https://github.com/dacolera/ps360x.git
+cd ps360x
+./xb setup     # submódulos e dependências do sistema
+./xb build     # build Debug; use --config=release para Release
+./xb test      # nível N0
+```
 
-Fixes and optimizations are always welcome (please!), but in addition to
-that there are some major work areas still untouched:
+O executável fica em `build/bin/Linux/<Config>/xenia_canary`.
 
-* Help work through [missing functionality/bugs in games](https://github.com/xenia-canary/xenia-canary/labels/compat)
-* Reduce the size of Xenia's [huge log files](https://github.com/xenia-canary/xenia-canary/issues/1526)
-* Skilled with Linux? A strong contributor is needed to [help with porting](https://github.com/xenia-canary/xenia-canary/labels/platform-linux)
+## Roteiro
 
-See more projects [good for contributors](https://github.com/xenia-canary/xenia-canary/labels/good%20first%20issue). It's a good idea to ask on Discord and check the issues page before beginning work on
-something.
+1. Remover tudo o que não é Linux x86-64 + Vulkan (em andamento).
+2. Execução sem janela com socket de controle e determinismo (relógio fixo,
+   entrada roteirizada); canário de GPU e de jogos com a primeira baseline.
+3. Camada de plataforma explícita (memória, JIT, relógio, vídeo, áudio,
+   entrada, arquivos) e o modo Linux que simula as restrições do PS5.
+4. Toolchain do PS5 no molde do Keisho: primeiro o bench sem interface, depois
+   vídeo, áudio e controle.
 
-## Disclaimer
+## Origem e licença
 
-The goal of this project is to experiment, research, and educate on the topic
-of emulation of modern devices and operating systems. **It is not for enabling
-illegal activity**. All information is obtained via reverse engineering of
-legally purchased devices and games and information made public on the internet
-(you'd be surprised what's indexed on Google...).
+O ps360x é um fork do Xenia Canary, que por sua vez deriva do
+[Xenia](https://github.com/xenia-project/xenia) de Ben Vanik e de todos os
+seus colaboradores. Todo o crédito pela emulação de base é deles. O código
+continua sob a licença BSD de 3 cláusulas (veja [LICENSE](LICENSE)).
+
+## Aviso legal
+
+Este projeto existe para pesquisar e documentar a emulação de hardware. Ele
+não distribui jogos, BIOS, chaves nem firmware, e não serve para pirataria.
+Use apenas cópias de jogos que você comprou e extraiu do seu próprio console.

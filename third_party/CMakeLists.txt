@@ -1,32 +1,7 @@
 # third_party/CMakeLists.txt - All third-party library targets.
 
 # Suppress warnings for all third-party code.
-if(MSVC)
-  add_compile_options(/W0)
-else()
-  add_compile_options(-w)
-endif()
-
-# ==============================================================================
-# xbyak_aarch64 (ARM64 JIT assembler)
-# ==============================================================================
-if(XE_TARGET_AARCH64)
-  add_library(xbyak_aarch64 STATIC
-    xbyak_aarch64/src/xbyak_aarch64_impl.cpp
-    xbyak_aarch64/src/util_impl.cpp
-  )
-  target_include_directories(xbyak_aarch64 PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/xbyak_aarch64
-    ${CMAKE_CURRENT_SOURCE_DIR}/xbyak_aarch64/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/xbyak_aarch64/xbyak_aarch64
-  )
-  if(MSVC)
-    target_compile_definitions(xbyak_aarch64 PRIVATE NOMINMAX)
-    target_compile_options(xbyak_aarch64 PRIVATE /w)
-  else()
-    target_compile_options(xbyak_aarch64 PRIVATE -w)
-  endif()
-endif()
+add_compile_options(-w)
 
 # ==============================================================================
 # aes_128
@@ -49,30 +24,18 @@ add_library(capstone STATIC
   capstone/utils.c
   capstone/Mapping.c
 )
-# Architecture-specific capstone files
-if(XE_TARGET_AARCH64)
-  file(GLOB _capstone_arch_c "capstone/arch/AArch64/*.c")
-  file(GLOB _capstone_arch_h "capstone/arch/AArch64/*.h")
-  file(GLOB _capstone_arch_inc "capstone/arch/AArch64/*.inc")
-  target_sources(capstone PRIVATE ${_capstone_arch_c} ${_capstone_arch_h} ${_capstone_arch_inc})
-  target_compile_definitions(capstone PRIVATE
-    CAPSTONE_HAS_ARM64
-    CAPSTONE_HAS_AARCH64
-    CAPSTONE_USE_SYS_DYN_MEM
-  )
-else()
-  file(GLOB _capstone_x86_c "capstone/arch/X86/*.c")
-  file(GLOB _capstone_x86_h "capstone/arch/X86/*.h")
-  file(GLOB _capstone_x86_inc "capstone/arch/X86/*.inc")
-  list(FILTER _capstone_x86_c EXCLUDE REGEX "X86ATTInstPrinter\\.c$")
-  list(FILTER _capstone_x86_inc EXCLUDE REGEX "reduce\\.inc$")
-  target_sources(capstone PRIVATE ${_capstone_x86_c} ${_capstone_x86_h} ${_capstone_x86_inc})
-  target_compile_definitions(capstone PRIVATE
-    CAPSTONE_X86_ATT_DISABLE
-    CAPSTONE_HAS_X86
-    CAPSTONE_USE_SYS_DYN_MEM
-  )
-endif()
+# x86 capstone files
+file(GLOB _capstone_x86_c "capstone/arch/X86/*.c")
+file(GLOB _capstone_x86_h "capstone/arch/X86/*.h")
+file(GLOB _capstone_x86_inc "capstone/arch/X86/*.inc")
+list(FILTER _capstone_x86_c EXCLUDE REGEX "X86ATTInstPrinter\\.c$")
+list(FILTER _capstone_x86_inc EXCLUDE REGEX "reduce\\.inc$")
+target_sources(capstone PRIVATE ${_capstone_x86_c} ${_capstone_x86_h} ${_capstone_x86_inc})
+target_compile_definitions(capstone PRIVATE
+  CAPSTONE_X86_ATT_DISABLE
+  CAPSTONE_HAS_X86
+  CAPSTONE_USE_SYS_DYN_MEM
+)
 target_include_directories(capstone PUBLIC capstone/include PRIVATE capstone)
 # Force all capstone sources to compile as C
 file(GLOB_RECURSE _capstone_all_c "capstone/*.c")
@@ -91,14 +54,6 @@ add_library(tomlplusplus INTERFACE)
 target_include_directories(tomlplusplus INTERFACE tomlplusplus/include)
 
 # ==============================================================================
-# dxbc
-# ==============================================================================
-add_library(dxbc STATIC
-  dxbc/DXBCChecksum.cpp
-)
-target_include_directories(dxbc PUBLIC dxbc)
-
-# ==============================================================================
 # discord-rpc
 # ==============================================================================
 add_library(discord-rpc STATIC
@@ -110,29 +65,12 @@ add_library(discord-rpc STATIC
   discord-rpc/src/serialization.cpp
   discord-rpc/src/serialization.h
 )
-if(XE_TARGET_X86_64)
-  target_compile_definitions(discord-rpc PRIVATE RAPIDJSON_SSE42)
-elseif(XE_TARGET_ARM64)
-  target_compile_definitions(discord-rpc PRIVATE RAPIDJSON_NEON)
-endif()
+target_compile_definitions(discord-rpc PRIVATE RAPIDJSON_SSE42)
 target_include_directories(discord-rpc PUBLIC discord-rpc/include PRIVATE rapidjson/include)
-if(WIN32)
-  target_sources(discord-rpc PRIVATE
-    discord-rpc/src/connection_win.cpp
-    discord-rpc/src/discord_register_win.cpp
-  )
-elseif(APPLE)
-  target_sources(discord-rpc PRIVATE
-    discord-rpc/src/connection_unix.cpp
-    discord-rpc/src/discord_register_osx.m
-  )
-  target_link_libraries(discord-rpc PRIVATE "-framework AppKit")
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(discord-rpc PRIVATE
     discord-rpc/src/connection_unix.cpp
     discord-rpc/src/discord_register_linux.cpp
   )
-endif()
 
 # ==============================================================================
 # fmt
@@ -144,21 +82,19 @@ add_library(fmt STATIC
 target_include_directories(fmt PUBLIC fmt/include)
 
 # ==============================================================================
-# glslang-spirv (not needed on macOS — no Vulkan/SPIR-V backend)
+# glslang-spirv
 # ==============================================================================
-if(NOT APPLE)
-  file(GLOB _glslang_spirv_cpp "glslang/SPIRV/*.cpp")
-  file(GLOB _glslang_spirv_h "glslang/SPIRV/*.h")
-  file(GLOB _glslang_spirv_hpp "glslang/SPIRV/*.hpp11")
-  list(FILTER _glslang_spirv_cpp EXCLUDE REGEX "GlslangToSpv\\.cpp$")
-  add_library(glslang-spirv STATIC
-    ${_glslang_spirv_cpp}
-    ${_glslang_spirv_h}
-    ${_glslang_spirv_hpp}
-    glslang/glslang/Include/visibility.h
-  )
-  target_include_directories(glslang-spirv PUBLIC glslang)
-endif()
+file(GLOB _glslang_spirv_cpp "glslang/SPIRV/*.cpp")
+file(GLOB _glslang_spirv_h "glslang/SPIRV/*.h")
+file(GLOB _glslang_spirv_hpp "glslang/SPIRV/*.hpp11")
+list(FILTER _glslang_spirv_cpp EXCLUDE REGEX "GlslangToSpv\\.cpp$")
+add_library(glslang-spirv STATIC
+  ${_glslang_spirv_cpp}
+  ${_glslang_spirv_h}
+  ${_glslang_spirv_hpp}
+  glslang/glslang/Include/visibility.h
+)
+target_include_directories(glslang-spirv PUBLIC glslang)
 
 # ==============================================================================
 # imgui
@@ -197,11 +133,7 @@ target_include_directories(pugixml PUBLIC pugixml/src)
 # ==============================================================================
 # Generate snappy-stubs-public.h if missing
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/snappy/snappy-stubs-public.h")
-  if(XE_TARGET_X86_64)
-    set(_snappy_avx_flag "-DSNAPPY_REQUIRE_AVX=ON")
-  else()
-    set(_snappy_avx_flag "-DSNAPPY_REQUIRE_AVX=OFF")
-  endif()
+  set(_snappy_avx_flag "-DSNAPPY_REQUIRE_AVX=ON")
   execute_process(
     COMMAND ${CMAKE_COMMAND}
       -DSNAPPY_BUILD_TESTS=OFF
@@ -250,12 +182,8 @@ target_compile_definitions(zstd PRIVATE
   XXH_NAMESPACE=ZSTD_
   ZSTD_LEGACY_SUPPORT=0
 )
-if(XE_TARGET_X86_64 AND NOT MSVC)
-  enable_language(ASM)
-  target_sources(zstd PRIVATE zstd/lib/decompress/huf_decompress_amd64.S)
-else()
-  target_compile_definitions(zstd PRIVATE ZSTD_DISABLE_ASM)
-endif()
+enable_language(ASM)
+target_sources(zstd PRIVATE zstd/lib/decompress/huf_decompress_amd64.S)
 
 # ==============================================================================
 # zarchive
@@ -295,121 +223,59 @@ if(_zlibng_needs_configure)
 endif()
 file(GLOB _zlibng_c "zlib-ng/*.c")
 file(GLOB _zlibng_generic "zlib-ng/arch/generic/*.c")
-if(XE_TARGET_AARCH64)
-  file(GLOB _zlibng_arch "zlib-ng/arch/arm/*.c")
-  list(FILTER _zlibng_arch EXCLUDE REGEX "armv6")
-  add_library(zlib-ng STATIC
-    ${_zlibng_c}
-    ${_zlibng_arch}
-    ${_zlibng_generic}
-  )
-  target_compile_definitions(zlib-ng PRIVATE
-    ARM_FEATURES
-    ARM_NEON
-    ARM_NEON_HASLD4
-    ARM_ACLE
-    HAVE_ARM_ACLE_H
-    WITH_GZFILEOP
-  )
-  if(NOT MSVC)
-    target_compile_definitions(zlib-ng PRIVATE HAVE_BUILTIN_CTZ HAVE_BUILTIN_CTZLL HAVE_ATTRIBUTE_ALIGNED)
-  endif()
-else()
-  file(GLOB _zlibng_x86 "zlib-ng/arch/x86/*.c")
-  add_library(zlib-ng STATIC
-    ${_zlibng_c}
-    ${_zlibng_x86}
-    ${_zlibng_generic}
-  )
-  target_compile_definitions(zlib-ng PRIVATE
-    X86_FEATURES
-    X86_HAVE_XSAVE_INTRIN
-    X86_SSE2
-    X86_SSSE3
-    X86_SSE42
-    X86_AVX2
-    X86_AVX512
-    X86_AVX512VNNI
-    WITH_GZFILEOP
-  )
-  if(NOT MSVC)
-    # GCC/Clang have native __builtin_ctz/__builtin_ctzll (MSVC gets these
-    # from fallback_builtins.h). Defining these enables optimized compare256
-    # and longest_match codepaths.
-    target_compile_definitions(zlib-ng PRIVATE HAVE_BUILTIN_CTZ HAVE_BUILTIN_CTZLL HAVE_ATTRIBUTE_ALIGNED)
-    # GCC/Clang need per-file ISA flags; MSVC handles this via runtime dispatch
-    set_source_files_properties(
-      zlib-ng/arch/x86/adler32_avx2.c
-      zlib-ng/arch/x86/chunkset_avx2.c
-      zlib-ng/arch/x86/compare256_avx2.c
-      zlib-ng/arch/x86/slide_hash_avx2.c
-      PROPERTIES COMPILE_OPTIONS "-mavx2;-mbmi2"
-    )
-    set_source_files_properties(
-      zlib-ng/arch/x86/adler32_avx512.c
-      zlib-ng/arch/x86/chunkset_avx512.c
-      PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512vl;-mavx512bw;-mbmi2"
-    )
-    set_source_files_properties(
-      zlib-ng/arch/x86/adler32_avx512_vnni.c
-      PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512vl;-mavx512bw;-mavx512vnni;-mbmi2"
-    )
-  endif()
-endif()
+file(GLOB _zlibng_x86 "zlib-ng/arch/x86/*.c")
+add_library(zlib-ng STATIC
+  ${_zlibng_c}
+  ${_zlibng_x86}
+  ${_zlibng_generic}
+)
+target_compile_definitions(zlib-ng PRIVATE
+  X86_FEATURES
+  X86_HAVE_XSAVE_INTRIN
+  X86_SSE2
+  X86_SSSE3
+  X86_SSE42
+  X86_AVX2
+  X86_AVX512
+  X86_AVX512VNNI
+  WITH_GZFILEOP
+)
+# GCC/Clang have native __builtin_ctz/__builtin_ctzll. Defining these
+# enables optimized compare256 and longest_match codepaths.
+target_compile_definitions(zlib-ng PRIVATE HAVE_BUILTIN_CTZ HAVE_BUILTIN_CTZLL HAVE_ATTRIBUTE_ALIGNED)
+# Per-file ISA flags; the library picks the code path at run time
+set_source_files_properties(
+  zlib-ng/arch/x86/adler32_avx2.c
+  zlib-ng/arch/x86/chunkset_avx2.c
+  zlib-ng/arch/x86/compare256_avx2.c
+  zlib-ng/arch/x86/slide_hash_avx2.c
+  PROPERTIES COMPILE_OPTIONS "-mavx2;-mbmi2"
+)
+set_source_files_properties(
+  zlib-ng/arch/x86/adler32_avx512.c
+  zlib-ng/arch/x86/chunkset_avx512.c
+  PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512vl;-mavx512bw;-mbmi2"
+)
+set_source_files_properties(
+  zlib-ng/arch/x86/adler32_avx512_vnni.c
+  PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512dq;-mavx512vl;-mavx512bw;-mavx512vnni;-mbmi2"
+)
 target_include_directories(zlib-ng PUBLIC zlib-ng)
-
-# ==============================================================================
-# libusb (Windows only)
-# ==============================================================================
-if(WIN32)
-  add_library(libusb STATIC
-    libusb/libusb/core.c
-    libusb/libusb/descriptor.c
-    libusb/libusb/hotplug.c
-    libusb/libusb/io.c
-    libusb/libusb/strerror.c
-    libusb/libusb/sync.c
-    libusb/libusb/os/events_windows.c
-    libusb/libusb/os/events_windows.h
-    libusb/libusb/os/threads_windows.c
-    libusb/libusb/os/threads_windows.h
-    libusb/libusb/os/windows_common.c
-    libusb/libusb/os/windows_common.h
-    libusb/libusb/os/windows_usbdk.c
-    libusb/libusb/os/windows_usbdk.h
-    libusb/libusb/os/windows_winusb.c
-    libusb/libusb/os/windows_winusb.h
-  )
-  target_include_directories(libusb PUBLIC libusb/libusb PRIVATE libusb/msvc)
-endif()
 
 # ==============================================================================
 # SDL3
 # ==============================================================================
-# Exposed to xenia as the `SDL3` target. Windows always builds the submodule.
-# Linux and macOS use the system SDL3 when there is one, and build the submodule
-# otherwise.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(SDL3_PKG IMPORTED_TARGET sdl3>=3.2.0)
-elseif(APPLE)
-  find_library(SDL3_FRAMEWORK SDL3)
-endif()
+# Exposed to xenia as the `SDL3` target. The system SDL3 is used when there is
+# one, and the submodule is built otherwise.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL3_PKG IMPORTED_TARGET sdl3>=3.2.0)
 
 add_library(SDL3 INTERFACE)
 if(SDL3_PKG_FOUND)
   target_link_libraries(SDL3 INTERFACE PkgConfig::SDL3_PKG)
-elseif(SDL3_FRAMEWORK)
-  target_link_libraries(SDL3 INTERFACE "${SDL3_FRAMEWORK}")
 else()
   # Only the subsystems xenia uses: audio, events and gamepads, plus video for
-  # message boxes on Linux.
-  if(WIN32)
-    set(SDL_VIDEO OFF)
-    set(SDL_HAPTIC OFF)
-    set(SDL_POWER OFF)
-    set(SDL_SENSOR OFF)
-  endif()
+  # message boxes.
 
   set(SDL_GPU OFF)
   set(SDL_RENDER OFF)
@@ -426,15 +292,10 @@ else()
   set(SDL_X11_XSCRNSAVER OFF)
   set(SDL_X11_XTEST OFF)
   set(SDL_WAYLAND OFF)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # xenia-base loads libSDL3.so at runtime for message boxes, so it has to be
-    # a shared library. It is placed next to the executable.
-    set(SDL_SHARED ON)
-    set(SDL_STATIC OFF)
-  else()
-    set(SDL_SHARED OFF)
-    set(SDL_STATIC ON)
-  endif()
+  # xenia-base loads libSDL3.so at runtime for message boxes, so it has to be
+  # a shared library. It is placed next to the executable.
+  set(SDL_SHARED ON)
+  set(SDL_STATIC OFF)
   # SDL logs hundreds of feature checks and a summary at configure time. Keep
   # only its warnings and errors.
   set(_sdl_saved_log_level "${CMAKE_MESSAGE_LOG_LEVEL}")
@@ -448,67 +309,6 @@ endif()
 # ==============================================================================
 # FFmpeg (source in FFmpeg submodule, config overlay in ffmpeg-xenia)
 # ==============================================================================
-set(XE_HAS_GAS_ASM FALSE)
-if(XE_TARGET_AARCH64)
-  if(MSVC)
-    # MSVC can't assemble GAS-syntax .S files. Use clang as the ASM compiler
-    # if available — the resulting .obj files link fine with MSVC-compiled code.
-    # Pick clang from the host architecture directory so it can actually
-    # run on this machine (clang is a cross-compiler — it handles the
-    # target arch via --target regardless of host).
-    if(CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "ARM64")
-      set(_clang_host_dir "ARM64")
-    else()
-      set(_clang_host_dir "x64")
-    endif()
-    find_program(CLANG_EXE clang HINTS
-      "$ENV{VCINSTALLDIR}/Tools/Llvm/${_clang_host_dir}/bin"
-      "$ENV{VCINSTALLDIR}/Tools/Llvm/bin"
-      "C:/Program Files/LLVM/bin"
-    )
-    if(CLANG_EXE)
-      set(XE_HAS_GAS_ASM TRUE)
-      set(XE_CLANG_ASM "${CLANG_EXE}")
-      message(STATUS "Using clang for ARM64 assembly: ${CLANG_EXE}")
-    else()
-      message(WARNING "clang not found — FFmpeg NEON assembly disabled on MSVC ARM64. "
-                      "Install LLVM/clang to enable optimized audio decoding.")
-    endif()
-  else()
-    enable_language(ASM)
-    set(XE_HAS_GAS_ASM TRUE)
-  endif()
-endif()
-
-# Helper: compile GAS-syntax .S files with clang on MSVC, or natively on
-# GCC/Clang. Adds the resulting objects to the target.
-function(xe_add_gas_sources target)
-  if(NOT XE_HAS_GAS_ASM)
-    return()
-  endif()
-  foreach(src ${ARGN})
-    if(XE_CLANG_ASM)
-      # MSVC: use clang to assemble .S -> .obj
-      get_filename_component(src_name "${src}" NAME_WE)
-      get_filename_component(src_abs "${src}" ABSOLUTE)
-      set(obj "${CMAKE_CURRENT_BINARY_DIR}/${src_name}.obj")
-      add_custom_command(
-        OUTPUT "${obj}"
-        COMMAND "${XE_CLANG_ASM}" --target=aarch64-pc-windows-msvc
-                -I "${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg"
-                -I "${CMAKE_CURRENT_SOURCE_DIR}/ffmpeg-xenia"
-                -c "${src_abs}" -o "${obj}"
-        DEPENDS "${src_abs}"
-        COMMENT "Assembling ${src} with clang"
-      )
-      target_sources(${target} PRIVATE "${obj}")
-    else()
-      # GCC/Clang: native ASM support
-      target_sources(${target} PRIVATE "${src}")
-    endif()
-  endforeach()
-endfunction()
-
 # Common function to apply shared FFmpeg settings to a target.
 function(ffmpeg_common target)
   target_compile_definitions(${target} PRIVATE
@@ -520,28 +320,12 @@ function(ffmpeg_common target)
     ${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg
   )
 
-  if(WIN32)
-    target_include_directories(${target} PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg/compat/atomics/win32
-    )
-    target_link_libraries(${target} PRIVATE bcrypt)
-    # Size optimization on Debug/Checked (dead code elimination is mandatory)
-    target_compile_options(${target} PRIVATE
-      $<$<CONFIG:Debug>:/Os>
-      $<$<CONFIG:Checked>:/Os>
-    )
-  else()
-    target_include_directories(${target} PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg/compat/atomics/gcc
-    )
-  endif()
+  target_include_directories(${target} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg/compat/atomics/gcc
+  )
 
   # Suppress all warnings for FFmpeg code
-  if(MSVC)
-    target_compile_options(${target} PRIVATE /w)
-  else()
-    target_compile_options(${target} PRIVATE -w)
-  endif()
+  target_compile_options(${target} PRIVATE -w)
 
   # All FFmpeg source is C
   set_target_properties(${target} PROPERTIES LINKER_LANGUAGE C)
@@ -604,29 +388,9 @@ add_library(libavutil STATIC
   FFmpeg/libavutil/timestamp.c
 )
 # x86 platform files
-if(XE_TARGET_X86_64)
-  target_sources(libavutil PRIVATE
-    FFmpeg/libavutil/x86/cpu.c
-  )
-endif()
-# aarch64 platform files
-if(XE_TARGET_AARCH64)
-  target_sources(libavutil PRIVATE
-    FFmpeg/libavutil/aarch64/cpu.c
-  )
-  if(XE_HAS_GAS_ASM)
-    # NEON init files reference symbols from the .S files, so both must
-    # be included together. Requires a GAS-compatible assembler (gcc/clang).
-    target_sources(libavutil PRIVATE
-      FFmpeg/libavutil/aarch64/float_dsp_init.c
-      FFmpeg/libavutil/aarch64/tx_float_init.c
-    )
-    xe_add_gas_sources(libavutil
-      FFmpeg/libavutil/aarch64/float_dsp_neon.S
-      FFmpeg/libavutil/aarch64/tx_float_neon.S
-    )
-  endif()
-endif()
+target_sources(libavutil PRIVATE
+  FFmpeg/libavutil/x86/cpu.c
+)
 ffmpeg_common(libavutil)
 
 # --- libavcodec ---
@@ -679,22 +443,9 @@ add_library(libavcodec STATIC
   FFmpeg/libavcodec/tiff_common.c
 )
 # x86 platform files
-if(XE_TARGET_X86_64)
-  target_sources(libavcodec PRIVATE
-    FFmpeg/libavcodec/x86/mpegaudiodsp.c
-  )
-endif()
-# aarch64 platform files
-if(XE_TARGET_AARCH64)
-  if(XE_HAS_GAS_ASM)
-    target_sources(libavcodec PRIVATE
-      FFmpeg/libavcodec/aarch64/mpegaudiodsp_init.c
-    )
-    xe_add_gas_sources(libavcodec
-      FFmpeg/libavcodec/aarch64/mpegaudiodsp_neon.S
-    )
-  endif()
-endif()
+target_sources(libavcodec PRIVATE
+  FFmpeg/libavcodec/x86/mpegaudiodsp.c
+)
 target_include_directories(libavcodec PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/FFmpeg/libavcodec
 )

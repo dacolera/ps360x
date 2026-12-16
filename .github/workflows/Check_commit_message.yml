@@ -1,5 +1,8 @@
 name: Commit Message Check
 
+# ps360x commit subjects are plain English sentences in the imperative, with no
+# "[Tag]" prefix. No commit text may contain an em dash or an en dash.
+
 on:
   workflow_call:
 
@@ -18,38 +21,33 @@ jobs:
           BASE="${{ github.event.pull_request.base.sha }}"
           HEAD="${{ github.event.pull_request.head.sha }}"
 
-          COMMITS=$(git log --format='%H %s' "${BASE}..$HEAD" --)
-
-          if [ -z "$COMMITS" ]; then
+          SHAS=$(git rev-list --no-merges "${BASE}..${HEAD}" --)
+          if [ -z "$SHAS" ]; then
             echo "No commits found in this PR."
             exit 0
           fi
 
-          while IFS= read -r LINE; do
-            SHA="${LINE%% *}"
-            MSG="${LINE#* }"
+          FAILED=
+          for SHA in $SHAS; do
             SHORT="${SHA::7}"
+            SUBJECT=$(git log -1 --format='%s' "$SHA")
+            BODY=$(git log -1 --format='%B' "$SHA")
 
-            if echo "$MSG" | grep -qP '^\[.+?\]'; then
-              echo "✅ ${SHORT}: $MSG"
-            else
-              echo "❌ ${SHORT}: $MSG"
-              echo "::error::Commit $SHORT is missing a [Tag] prefix. Expected format: [Tag] Description (e.g. [CPU] Fix overflow in JIT)"
+            if echo "$SUBJECT" | grep -qP '^\[.+?\]'; then
+              echo "::error::Commit $SHORT starts with a [Tag] prefix: $SUBJECT"
               FAILED=1
+            elif echo "$BODY" | grep -qP '\x{2014}|\x{2013}'; then
+              echo "::error::Commit $SHORT contains an em dash or an en dash: $SUBJECT"
+              FAILED=1
+            else
+              echo "ok ${SHORT}: $SUBJECT"
             fi
-          done <<< "$COMMITS"
-
-          echo
+          done
 
           if [ -n "$FAILED" ]; then
-            echo "::error::One or more commits are missing a [Tag] prefix."
             echo
-            echo "Expected format:  [Tag] Description"
-            echo "Examples:         [CPU] <commit message>"
-            echo "                  [GPU] <commit message>"
-            echo "                  [UI] <commit message>"
-            echo "                  [CI] <commit message>"
+            echo "Subjects are plain imperative sentences, such as:"
+            echo "  Drop the Direct3D 12 backend"
+            echo "Use a comma, a colon or parentheses instead of a dash."
             exit 1
           fi
-
-          echo "All commit messages have a valid [Tag] prefix."

@@ -9,14 +9,9 @@ add_executable(xenia-cpu-ppc-tests
 target_compile_definitions(xenia-cpu-ppc-tests PRIVATE
     XE_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
 
-# Add platform-specific console app main
-if(WIN32)
-  target_sources(xenia-cpu-ppc-tests PRIVATE
-    ${PROJECT_SOURCE_DIR}/src/xenia/base/console_app_main_win.cc)
-else()
-  target_sources(xenia-cpu-ppc-tests PRIVATE
-    ${PROJECT_SOURCE_DIR}/src/xenia/base/console_app_main_posix.cc)
-endif()
+# Console app entry point
+target_sources(xenia-cpu-ppc-tests PRIVATE
+  ${PROJECT_SOURCE_DIR}/src/xenia/base/console_app_main_posix.cc)
 
 # Add .s files but exclude from build (they're test data)
 file(GLOB _ppc_asm  "${CMAKE_CURRENT_SOURCE_DIR}/*.s")
@@ -32,12 +27,8 @@ target_link_libraries(xenia-cpu-ppc-tests PRIVATE
   capstone fmt imgui mspack
 )
 
-# Architecture-specific backend
-if(XE_TARGET_X86_64)
-  target_link_libraries(xenia-cpu-ppc-tests PRIVATE xenia-cpu-backend-x64)
-elseif(XE_TARGET_AARCH64)
-  target_link_libraries(xenia-cpu-ppc-tests PRIVATE xenia-cpu-backend-a64)
-endif()
+# CPU backend: the x64 JIT
+target_link_libraries(xenia-cpu-ppc-tests PRIVATE xenia-cpu-backend-x64)
 
 xe_target_defaults(xenia-cpu-ppc-tests)
 add_test(NAME xenia-cpu-ppc-tests COMMAND xenia-cpu-ppc-tests)
