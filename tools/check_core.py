@@ -7,12 +7,13 @@ the core reaches the operating system through the platform layer. This
 check lists the symbols the core libraries leave undefined and resolves
 each one against the libraries the core may use: the platform layer, the
 other core libraries and the plain third party libraries. Whatever is left
-comes from outside, and must be in tools/check_core_allowlist.tsv, either
-as C and C++ runtime the PS5 also has, or as a known debt: an operating
-system call the port still has to move behind the platform layer.
+comes from outside, and must be in tools/check_core_allowlist.tsv: as C
+and C++ runtime the PS5 also has, as a known debt (an operating system
+call the port still has to move behind the platform layer), or as inert
+(referenced by third party headers on a path the core never takes).
 
-The check fails on a symbol that is in neither, and on a debt that is no
-longer used, so the debt list only shrinks. It reads the Release static
+The check fails on a symbol that is in none of them, and on a debt or an
+inert entry that is no longer referenced, so those lists only shrink. It reads the Release static
 libraries, so build that configuration first:
 
   tools/docker/run.sh tools/check_core.py
@@ -70,8 +71,9 @@ def defined(tool, archive):
 
 
 def read_allowlist():
-    """runtime symbols, runtime prefixes of demangled names, {debt: where}."""
-    runtime, runtime_prefixes, debt = set(), [], {}
+    """runtime symbols, runtime prefixes of demangled names, {symbol: kind}
+    for the debts and the inert references."""
+    runtime, runtime_prefixes, tracked = set(), [], {}
     with open(ALLOWLIST, encoding="utf-8") as f:
         for number, line in enumerate(f, 1):
             line = line.rstrip("\n")
@@ -83,11 +85,11 @@ def read_allowlist():
                 runtime.add(symbol)
             elif kind == "runtime-prefix":
                 runtime_prefixes.append(symbol)
-            elif kind == "debt":
-                debt[symbol] = fields[2] if len(fields) > 2 else ""
+            elif kind in ("debt", "inert"):
+                tracked[symbol] = kind
             else:
                 sys.exit(f"{ALLOWLIST}:{number}: unknown kind '{kind}'")
-    return runtime, tuple(runtime_prefixes), debt
+    return runtime, tuple(runtime_prefixes), tracked
 
 
 def demangle(tool, symbols):
@@ -123,12 +125,12 @@ def main():
         available |= defined(args.nm, archive(name))
     external = {s: o for s, o in needed.items() if s not in available}
 
-    runtime, runtime_prefixes, debt = read_allowlist()
+    runtime, runtime_prefixes, tracked = read_allowlist()
     names = demangle(args.cxxfilt, sorted(external))
     unknown = sorted(s for s in external
-                     if s not in runtime and s not in debt
+                     if s not in runtime and s not in tracked
                      and not names[s].startswith(runtime_prefixes))
-    paid = sorted(s for s in debt if s not in external)
+    paid = sorted(s for s in tracked if s not in external)
 
     if unknown:
         print("The core calls outside the platform layer:")
@@ -138,13 +140,14 @@ def main():
               " C++ runtime that the PS5 also has, add it to"
               " tools/check_core_allowlist.tsv as runtime.")
     if paid:
-        print("Debts in tools/check_core_allowlist.tsv that the core no longer uses;"
-              " remove them:")
+        print("Entries of tools/check_core_allowlist.tsv that the core no longer"
+              " references; remove them:")
         for symbol in paid:
-            print(f"  {symbol}")
-    open_debt = sorted(s for s in debt if s in external)
+            print(f"  {tracked[symbol]}  {symbol}")
+    open_debt = sorted(s for s in tracked if s in external and tracked[s] == "debt")
+    inert = sorted(s for s in tracked if s in external and tracked[s] == "inert")
     print(f"core check: {len(external)} external symbols, {len(open_debt)} known debts"
-          f" ({', '.join(open_debt)})")
+          f" ({', '.join(open_debt)}), {len(inert)} inert ({', '.join(inert)})")
     return 1 if unknown or paid else 0
 
 
