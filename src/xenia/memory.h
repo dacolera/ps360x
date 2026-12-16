@@ -293,6 +293,13 @@ class BaseHeap {
   uint32_t page_size_;
   uint32_t page_size_shift_;
   uint32_t host_address_offset_;
+  // Offset added to an address of this heap to get the address that
+  // allocation alignment applies to. The 0xE0000000 physical heap starts at
+  // physical address 0x1000, and the guest aligns physical memory, so this is
+  // 0x1000 there and 0 everywhere else. host_address_offset_ only matches it
+  // when the host allocation granularity is above 4 KB (Windows, the PS5), so
+  // alignment must never be checked with host_address_offset_.
+  uint32_t alignment_offset_ = 0;
   uint32_t unreserved_page_count_;
   xe::global_critical_region global_critical_region_;
   std::vector<PageEntry> page_table_;
