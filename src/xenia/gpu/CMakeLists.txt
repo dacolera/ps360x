@@ -18,8 +18,14 @@ if(XENIA_BUILD_MISC)
     ${PROJECT_SOURCE_DIR}/third_party/Vulkan-Headers/include
     ${PROJECT_SOURCE_DIR}/third_party/glslang
   )
+  # xenia-gpu and xenia-ui call into the kernel, memory and HID code, so the
+  # tool needs the same libraries as the trace dump.
   target_link_libraries(xenia-gpu-shader-compiler PRIVATE
-    fmt glslang-spirv snappy xenia-base xenia-gpu xenia-ui xenia-ui-vulkan
+    xenia-apu xenia-apu-nop xenia-base xenia-core xenia-cpu
+    xenia-cpu-backend-x64 xenia-gpu xenia-gpu-vulkan xenia-hid xenia-hid-nop
+    xenia-kernel xenia-patcher xenia-ui xenia-ui-vulkan xenia-vfs
+    aes_128 capstone fmt glslang-spirv imgui libavcodec libavutil mspack snappy
+    xxhash
   )
   xe_target_defaults(xenia-gpu-shader-compiler)
 endif()
