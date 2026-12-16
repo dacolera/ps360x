@@ -21,7 +21,6 @@
 #include "xenia/base/profiling.h"
 #include "xenia/gpu/gpu_flags.h"
 #include "xenia/gpu/graphics_system.h"
-#include "xenia/memory.h"
 #include "xenia/gpu/packet_disassembler.h"
 #include "xenia/gpu/sampler_info.h"
 #include "xenia/gpu/shared_memory.h"
@@ -29,6 +28,7 @@
 #include "xenia/gpu/xenos_zpd_report.h"
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/user_module.h"
+#include "xenia/memory.h"
 #if !defined(NDEBUG)
 
 #define XE_ENABLE_GPU_REG_WRITE_LOGGING 1
@@ -252,10 +252,9 @@ void CommandProcessor::LogDebugDraw(uint32_t draw_index) const {
       // base, which covers small textures with their tiling padding.
       if (!cvars::log_file.empty() && fetch.base_address) {
         std::filesystem::path raw_path = cvars::log_file;
-        raw_path.replace_filename(fmt::format("draw{}_tf{}_{:08X}.bin",
-                                              draw_index,
-                                              binding.fetch_constant,
-                                              fetch.base_address << 12));
+        raw_path.replace_filename(
+            fmt::format("draw{}_tf{}_{:08X}.bin", draw_index,
+                        binding.fetch_constant, fetch.base_address << 12));
         FILE* raw_file = xe::filesystem::OpenFile(raw_path, "wb");
         if (raw_file) {
           uint32_t raw_base = fetch.base_address << 12;
@@ -273,8 +272,8 @@ void CommandProcessor::LogDebugDraw(uint32_t draw_index) const {
 bool CommandProcessor::Initialize() {
   if (!cvars::debug_skip_draws.empty()) {
     unsigned int first = 0, last = 0;
-    int fields = std::sscanf(cvars::debug_skip_draws.c_str(), "%u-%u", &first,
-                             &last);
+    int fields =
+        std::sscanf(cvars::debug_skip_draws.c_str(), "%u-%u", &first, &last);
     if (fields >= 1) {
       debug_skip_draws_first_ = first;
       debug_skip_draws_last_ = fields == 2 ? last : first;
