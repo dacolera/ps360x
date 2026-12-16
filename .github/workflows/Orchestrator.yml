@@ -84,14 +84,15 @@ jobs:
             --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       # Level N2. The traces carry game data, so they stay on the runner, in
-      # the directory its .env file names as PS360X_CANARY_DIR.
+      # the directory its .env file names as PS360X_CANARY_DIR. A runner
+      # without them fails the job: skipping would pass without testing.
       - name: GPU canary (N2)
         run: |-
           if [ -z "${PS360X_CANARY_DIR:-}" ] || [ ! -d "${PS360X_CANARY_DIR}/gpu" ]; then
-            echo "::warning::PS360X_CANARY_DIR is not set on this runner; GPU canary skipped."
-            exit 0
+            echo "::error::PS360X_CANARY_DIR is not set on this runner, or has no gpu directory. See docs/canary.md."
+            exit 1
           fi
-          tools/docker/run.sh tools/canary/gpu_canary.py run
+          tools/docker/run.sh tools/canary/gpu_canary.py run --require-all
 
       - name: Upload the GPU canary report
         if: ${{ failure() }}

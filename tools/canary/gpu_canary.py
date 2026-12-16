@@ -22,7 +22,8 @@ Statuses:
   crash       trace dump failed or wrote no image
   hang        trace dump did not finish in time
   new         no baseline for this trace yet
-  missing     trace file absent (not captured on this machine)
+  missing     trace file absent (not captured on this machine); fails
+              the run with --require-all, as in CI
 """
 
 import argparse
@@ -251,7 +252,8 @@ def cmd_run(args):
         write_baseline(baseline, driver)
         print(f"baseline written to {os.path.relpath(BASELINE, ROOT)}")
         return 0
-    return 1 if any(r[1] in FAILING for r in rows) else 0
+    failing = FAILING + (("missing",) if args.require_all else ())
+    return 1 if any(r[1] in failing for r in rows) else 0
 
 
 def find_package(games_dir, title_id):
@@ -321,6 +323,8 @@ def main():
     run.add_argument("--jobs", type=int, default=4)
     run.add_argument("--timeout", type=int, default=300, help="Seconds per trace.")
     run.add_argument("--only", nargs="*", help="Trace names, such as 41560801_300.")
+    run.add_argument("--require-all", action="store_true",
+                     help="Fail when a listed trace is missing (CI uses this).")
     run.add_argument("--update-baseline", action="store_true",
                      help="Accept the current images as the baseline.")
     run.set_defaults(func=cmd_run)
