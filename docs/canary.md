@@ -47,7 +47,12 @@ tools/docker/run.sh tools/canary/gpu_canary.py run
 | `new` | no baseline yet |
 | `missing` | the trace is not on this machine |
 
-`REGRESSION`, `crash` and `hang` fail the run. When a change is meant to
+`REGRESSION`, `crash` and `hang` fail the run. CI passes `--require-all`,
+so `missing` fails it too, and the job also fails when the runner has no
+`PS360X_CANARY_DIR`: a canary that cannot run must not pass. A runner gets
+the traces by setting `PS360X_CANARY_DIR` in its `.env` file and running
+`capture` once; restart the runner service after editing `.env`, and check
+that only one `Runner.Listener` is left for it. When a change is meant to
 alter the output (a rendering fix), look at each changed image, then accept
 them with `run --update-baseline` and commit the new baseline separately,
 saying in the body why the images changed.
