@@ -125,7 +125,6 @@ TEST_CASE("List Files", "[filesystem]") {
     REQUIRE(file->total_size == 4);
   }
 
-#if !XE_PLATFORM_WIN32
   SECTION("a symlinked directory is a directory") {
     // dirent::d_type reports DT_LNK here, so classifying from it made a
     // symlinked directory look like a file.
@@ -153,7 +152,6 @@ TEST_CASE("List Files", "[filesystem]") {
     REQUIRE(dangling->type == FileInfo::Type::kFile);
     REQUIRE(dangling->total_size == target.string().size());
   }
-#endif  // !XE_PLATFORM_WIN32
 }
 
 #if XE_PLATFORM_LINUX

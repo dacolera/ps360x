@@ -20,11 +20,6 @@
 
 namespace xe {
 
-#if XE_PLATFORM_ANDROID
-bool InitializeAndroidSystemForApplicationContext();
-void ShutdownAndroidSystem();
-#endif
-
 #if XE_PLATFORM_GNU_LINUX
 // Loads the SDL3 library at runtime, as xenia-base doesn't link it.
 // Returns nullptr if it's unavailable, otherwise release it with dlclose.
@@ -37,14 +32,7 @@ void LaunchFileExplorer(const std::filesystem::path& path);
 
 bool SetProcessPriorityClass(const uint32_t priority_class);
 
-constexpr std::string_view kBuildArchitectureName =
-#if XE_ARCH_AMD64
-    "x64";
-#elif XE_ARCH_ARM64
-    "ARM64";
-#else
-    "unknown";
-#endif
+constexpr std::string_view kBuildArchitectureName = "x64";
 
 std::string GetPlatformDescription();
 

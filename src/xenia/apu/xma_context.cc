@@ -20,14 +20,7 @@
 #include "xenia/base/ring_buffer.h"
 
 extern "C" {
-#if XE_COMPILER_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4101 4244 5033)
-#endif
 #include "third_party/FFmpeg/libavcodec/avcodec.h"
-#if XE_COMPILER_MSVC
-#pragma warning(pop)
-#endif
 }  // extern "C"
 
 // Credits for most of this code goes to:
@@ -69,7 +62,6 @@ void XmaContext::ConvertFrame(const uint8_t** samples, bool is_two_channel,
   // For testing of vectorized versions, stereo audio is common in 4D5307E6,
   // since the first menu frame; the intro cutscene also has more than 2
   // channels.
-#if XE_ARCH_AMD64
   static_assert(kSamplesPerFrame % 8 == 0);
   const auto in_channel_0 = reinterpret_cast<const float*>(samples[0]);
   const __m128 scale_mm = _mm_set1_ps(scale);
@@ -116,22 +108,6 @@ void XmaContext::ConvertFrame(const uint8_t** samples, bool is_two_channel,
       _mm_storeu_si128(reinterpret_cast<__m128i*>(&out[i]), out_mm);
     }
   }
-#else
-  uint32_t o = 0;
-  for (uint32_t i = 0; i < kSamplesPerFrame; i++) {
-    for (uint32_t j = 0; j <= uint32_t(is_two_channel); j++) {
-      // Select the appropriate array based on the current channel.
-      auto in = reinterpret_cast<const float*>(samples[j]);
-
-      // Raw samples sometimes aren't within [-1, 1]
-      float scaled_sample = xe::clamp_float(in[i], -1.0f, 1.0f) * scale;
-
-      // Round before converting the sample and outputing it in big endian.
-      auto sample = static_cast<int16_t>(std::lrintf(scaled_sample));
-      out[o++] = xe::byte_swap(sample);
-    }
-  }
-#endif
 }
 
 }  // namespace apu

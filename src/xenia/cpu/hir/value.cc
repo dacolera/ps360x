@@ -418,13 +418,6 @@ void Value::MulHi(Value* other, bool is_unsigned) {
       }
       break;
     case INT64_TYPE: {
-#if XE_COMPILER_MSVC
-      if (is_unsigned) {
-        constant.i64 = __umulh(constant.i64, other->constant.i64);
-      } else {
-        constant.i64 = __mulh(constant.i64, other->constant.i64);
-      }
-#else
       if (is_unsigned) {
         constant.i64 = static_cast<uint64_t>(
             (static_cast<unsigned __int128>(
@@ -438,7 +431,6 @@ void Value::MulHi(Value* other, bool is_unsigned) {
              static_cast<__int128>(other->constant.i64)) >>
             64);
       }
-#endif  // XE_COMPILER_MSVC
       break;
     }
     default:

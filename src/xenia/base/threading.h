@@ -35,11 +35,6 @@ namespace threading {
 
 using namespace xe::literals;
 
-#if XE_PLATFORM_ANDROID
-void AndroidInitialize();
-void AndroidShutdown();
-#endif
-
 // This is more like an Event with self-reset when returning from Wait()
 class Fence {
  public:
@@ -315,12 +310,7 @@ class Event : public WaitHandle {
   virtual void Pulse() = 0;
 
   virtual EventInfo Query() = 0;
-#if XE_PLATFORM_WIN32 == 1
-  // SetEvent, but if there is a waiter we immediately transfer execution to it
-  virtual void SetBoostPriority() = 0;
-#else
   void SetBoostPriority() { Set(); }
-#endif
 };
 
 // Models a Win32-like semaphore object.
@@ -413,15 +403,6 @@ class Timer : public WaitHandle {
   virtual bool Cancel() = 0;
 };
 
-#if XE_PLATFORM_WIN32
-struct ThreadPriority {
-  static constexpr int32_t kLowest = -2;
-  static constexpr int32_t kBelowNormal = -1;
-  static constexpr int32_t kNormal = 0;
-  static constexpr int32_t kAboveNormal = 1;
-  static constexpr int32_t kHighest = 2;
-};
-#else
 struct ThreadPriority {
   static constexpr int32_t kLowest = 1;
   static constexpr int32_t kBelowNormal = 8;
@@ -429,7 +410,6 @@ struct ThreadPriority {
   static constexpr int32_t kAboveNormal = 24;
   static constexpr int32_t kHighest = 32;
 };
-#endif
 
 // Models a Win32-like thread object.
 // https://msdn.microsoft.com/en-us/library/windows/desktop/ms682453(v=vs.85).aspx

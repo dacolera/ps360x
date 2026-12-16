@@ -19,8 +19,6 @@ namespace xe {
 namespace apu {
 namespace conversion {
 
-#if XE_ARCH_AMD64
-
 XE_NOINLINE
 static void _generic_sequential_6_BE_to_interleaved_6_LE(
     float* XE_RESTRICT output, const float* XE_RESTRICT input,
@@ -35,36 +33,11 @@ static void _generic_sequential_6_BE_to_interleaved_6_LE(
     }
   }
 }
-#if XE_COMPILER_CLANG_CL != 1 && !XE_PLATFORM_LINUX
-// load_be_u32 unavailable on clang-cl
-XE_NOINLINE
-static void _movbe_sequential_6_BE_to_interleaved_6_LE(
-    float* XE_RESTRICT output, const float* XE_RESTRICT input,
-    unsigned ch_sample_count) {
-  for (unsigned sample = 0; sample < ch_sample_count; sample++) {
-    for (unsigned channel = 0; channel < 6; channel++) {
-      *reinterpret_cast<unsigned int*>(&output[sample * 6 + channel]) =
-          _load_be_u32(reinterpret_cast<const unsigned int*>(
-              &input[channel * ch_sample_count + sample]));
-    }
-  }
-}
 
-inline static void sequential_6_BE_to_interleaved_6_LE(
-    float* output, const float* input, unsigned ch_sample_count) {
-  if (amd64::GetFeatureFlags() & amd64::kX64EmitMovbe) {
-    _movbe_sequential_6_BE_to_interleaved_6_LE(output, input, ch_sample_count);
-  } else {
-    _generic_sequential_6_BE_to_interleaved_6_LE(output, input,
-                                                 ch_sample_count);
-  }
-}
-#else
 inline static void sequential_6_BE_to_interleaved_6_LE(
     float* output, const float* input, unsigned ch_sample_count) {
   _generic_sequential_6_BE_to_interleaved_6_LE(output, input, ch_sample_count);
 }
-#endif
 
 inline void sequential_6_BE_to_interleaved_2_LE(float* output,
                                                 const float* input,
@@ -104,35 +77,6 @@ inline void sequential_6_BE_to_interleaved_2_LE(float* output,
     _mm_storeu_ps(&output[(sample + 2) * 2], _mm_unpackhi_ps(left, right));
   }
 }
-#else
-inline void sequential_6_BE_to_interleaved_6_LE(float* output,
-                                                const float* input,
-                                                size_t ch_sample_count) {
-  for (size_t sample = 0; sample < ch_sample_count; sample++) {
-    for (size_t channel = 0; channel < 6; channel++) {
-      output[sample * 6 + channel] =
-          xe::byte_swap(input[channel * ch_sample_count + sample]);
-    }
-  }
-}
-inline void sequential_6_BE_to_interleaved_2_LE(float* output,
-                                                const float* input,
-                                                size_t ch_sample_count) {
-  // Default 5.1 channel mapping is fl, fr, fc, lf, bl, br
-  // https://docs.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-default-channel-mapping
-  for (size_t sample = 0; sample < ch_sample_count; sample++) {
-    // put center on left and right, discard low frequency
-    float fl = xe::byte_swap(input[0 * ch_sample_count + sample]);
-    float fr = xe::byte_swap(input[1 * ch_sample_count + sample]);
-    float fc = xe::byte_swap(input[2 * ch_sample_count + sample]);
-    float br = xe::byte_swap(input[4 * ch_sample_count + sample]);
-    float bl = xe::byte_swap(input[5 * ch_sample_count + sample]);
-    float center_halved = fc * 0.5f;
-    output[sample * 2] = (fl + bl + center_halved) * (1.0f / 2.5f);
-    output[sample * 2 + 1] = (fr + br + center_halved) * (1.0f / 2.5f);
-  }
-}
-#endif
 
 }  // namespace conversion
 }  // namespace apu

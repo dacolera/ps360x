@@ -27,15 +27,6 @@
 #include "xenia/base/platform.h"
 #include "xenia/base/string.h"
 
-#if XE_PLATFORM_ANDROID
-#include <dlfcn.h>
-#include <linux/ashmem.h>
-#include <string.h>
-#include <sys/ioctl.h>
-
-#include "xenia/base/main_android.h"
-#endif
-
 #if XE_PLATFORM_GNU_LINUX
 #ifndef MFD_EXEC
 #define MFD_EXEC 0x0010U
@@ -51,34 +42,6 @@ DEFINE_bool(use_shm_open, false,
 
 namespace xe {
 namespace memory {
-
-#if XE_PLATFORM_ANDROID
-// May be null if no dynamically loaded functions are required.
-static void* libandroid_;
-// API 26+.
-static int (*android_ASharedMemory_create_)(const char* name, size_t size);
-
-void AndroidInitialize() {
-  if (xe::GetAndroidApiLevel() >= 26) {
-    libandroid_ = dlopen("libandroid.so", RTLD_NOW);
-    assert_not_null(libandroid_);
-    if (libandroid_) {
-      android_ASharedMemory_create_ =
-          reinterpret_cast<decltype(android_ASharedMemory_create_)>(
-              dlsym(libandroid_, "ASharedMemory_create"));
-      assert_not_null(android_ASharedMemory_create_);
-    }
-  }
-}
-
-void AndroidShutdown() {
-  android_ASharedMemory_create_ = nullptr;
-  if (libandroid_) {
-    dlclose(libandroid_);
-    libandroid_ = nullptr;
-  }
-}
-#endif
 
 size_t page_size() { return getpagesize(); }
 size_t allocation_granularity() { return page_size(); }
@@ -132,7 +95,6 @@ std::vector<std::string> g_shm_file_names;
 std::mutex g_shm_file_names_mutex;
 static bool g_cleanup_handlers_installed = false;
 
-#if !XE_PLATFORM_ANDROID
 static void CleanupAtExit() {
   for (const auto& name : g_shm_file_names) {
     shm_unlink(name.c_str());
@@ -148,7 +110,6 @@ static void InstallCleanupHandlers() {
   std::atexit(CleanupAtExit);
   std::at_quick_exit(CleanupAtExit);
 }
-#endif  // !XE_PLATFORM_ANDROID
 
 void* AllocFixed(void* base_address, size_t length,
                  AllocationType allocation_type, PageAccess access) {
@@ -269,29 +230,6 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
 FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path,
                                           size_t length, PageAccess access,
                                           bool commit) {
-#if XE_PLATFORM_ANDROID
-  // TODO(Triang3l): Check if memfd can be used instead on API 30+.
-  if (android_ASharedMemory_create_) {
-    int sharedmem_fd = android_ASharedMemory_create_(path.c_str(), length);
-    return sharedmem_fd >= 0 ? sharedmem_fd : kFileMappingHandleInvalid;
-  }
-
-  // Use /dev/ashmem on API versions below 26, which added ASharedMemory.
-  // /dev/ashmem was disabled on API 29 for apps targeting it.
-  // https://chromium.googlesource.com/chromium/src/+/master/third_party/ashmem/ashmem-dev.c
-  int ashmem_fd = open("/" ASHMEM_NAME_DEF, O_RDWR);
-  if (ashmem_fd < 0) {
-    return kFileMappingHandleInvalid;
-  }
-  char ashmem_name[ASHMEM_NAME_LEN];
-  strlcpy(ashmem_name, path.c_str(), xe::countof(ashmem_name));
-  if (ioctl(ashmem_fd, ASHMEM_SET_NAME, ashmem_name) < 0 ||
-      ioctl(ashmem_fd, ASHMEM_SET_SIZE, length) < 0) {
-    close(ashmem_fd);
-    return kFileMappingHandleInvalid;
-  }
-  return ashmem_fd;
-#else
   int oflag;
   switch (access) {
     case PageAccess::kNoAccess:
@@ -354,13 +292,11 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path,
   }
   InstallCleanupHandlers();
   return ret;
-#endif
 }
 
 void CloseFileMappingHandle(FileMappingHandle handle,
                             const std::filesystem::path& path) {
   close(handle);
-#if !XE_PLATFORM_ANDROID
   auto full_path = "/" / path;
   // Only shm_open handles are tracked and need unlinking.
   bool tracked = false;
@@ -375,7 +311,6 @@ void CloseFileMappingHandle(FileMappingHandle handle,
   if (tracked) {
     shm_unlink(full_path.c_str());
   }
-#endif
 }
 
 void* MapFileView(FileMappingHandle handle, void* base_address, size_t length,

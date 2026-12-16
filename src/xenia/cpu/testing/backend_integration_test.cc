@@ -14,11 +14,7 @@
 #include <cstring>
 
 #include "xenia/base/platform.h"
-#if XE_ARCH_AMD64
 #include "xenia/cpu/backend/x64/x64_backend.h"
-#elif XE_ARCH_ARM64
-#include "xenia/cpu/backend/a64/a64_backend.h"
-#endif
 
 using namespace xe;
 using namespace xe::cpu;
@@ -101,11 +97,7 @@ TEST_CASE("GUEST_TRAMPOLINE_BASIC", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -147,11 +139,7 @@ TEST_CASE("HOST_GUEST_HOST_ROUNDTRIP", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -223,11 +211,7 @@ TEST_CASE("GPR_PRESERVATION_ACROSS_HOST_CALL", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -313,11 +297,7 @@ TEST_CASE("VEC_PRESERVATION_ACROSS_HOST_CALL", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -410,11 +390,7 @@ TEST_CASE("MULTIPLE_BUILTIN_CALLS", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -468,17 +444,10 @@ static uint32_t observed_njm_flags = 0;
 static void ReadBackendFlags(ppc::PPCContext* ctx, void* arg0, void* arg1) {
   // Read the backend flags from the backend context, which lives just
   // before the PPCContext in memory.
-#if XE_ARCH_AMD64
   auto* bctx = reinterpret_cast<xe::cpu::backend::x64::X64BackendContext*>(
       reinterpret_cast<intptr_t>(ctx) -
       sizeof(xe::cpu::backend::x64::X64BackendContext));
   observed_njm_flags = bctx->flags;
-#elif XE_ARCH_ARM64
-  auto* bctx = reinterpret_cast<xe::cpu::backend::a64::A64BackendContext*>(
-      reinterpret_cast<intptr_t>(ctx) -
-      sizeof(xe::cpu::backend::a64::A64BackendContext));
-  observed_njm_flags = bctx->flags;
-#endif
 }
 
 TEST_CASE("NJM_DEFAULT_ON", "[backend]") {
@@ -488,11 +457,7 @@ TEST_CASE("NJM_DEFAULT_ON", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -526,13 +491,8 @@ TEST_CASE("NJM_DEFAULT_ON", "[backend]") {
   fn->Call(thread_state.get(), uint32_t(ctx->lr));
 
   // NJM bit (bit 2) should be set by default.
-#if XE_ARCH_AMD64
   REQUIRE((observed_njm_flags &
            (1U << xe::cpu::backend::x64::kX64BackendNJMOn)) != 0);
-#elif XE_ARCH_ARM64
-  REQUIRE((observed_njm_flags &
-           (1U << xe::cpu::backend::a64::kA64BackendNJMOn)) != 0);
-#endif
 
   memory->SystemHeapFree(stack_address);
 }
@@ -547,19 +507,11 @@ static uint32_t observed_njm_flags_after_set = 0;
 static uint32_t observed_vmx_fpcr_after_set = 0;
 
 static void ReadBackendNJMState(ppc::PPCContext* ctx, void* arg0, void* arg1) {
-#if XE_ARCH_AMD64
   auto* bctx = reinterpret_cast<xe::cpu::backend::x64::X64BackendContext*>(
       reinterpret_cast<intptr_t>(ctx) -
       sizeof(xe::cpu::backend::x64::X64BackendContext));
   observed_njm_flags_after_set = bctx->flags;
   observed_vmx_fpcr_after_set = bctx->mxcsr_vmx;
-#elif XE_ARCH_ARM64
-  auto* bctx = reinterpret_cast<xe::cpu::backend::a64::A64BackendContext*>(
-      reinterpret_cast<intptr_t>(ctx) -
-      sizeof(xe::cpu::backend::a64::A64BackendContext));
-  observed_njm_flags_after_set = bctx->flags;
-  observed_vmx_fpcr_after_set = bctx->fpcr_vmx;
-#endif
 }
 
 // Helper to build and run a SET_NJM test function.
@@ -571,11 +523,7 @@ static void RunSetNJMTest(int njm_value) {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -615,35 +563,21 @@ static void RunSetNJMTest(int njm_value) {
 TEST_CASE("SET_NJM_ON", "[backend]") {
   RunSetNJMTest(1);
   // NJM flag should be set.
-#if XE_ARCH_AMD64
   REQUIRE((observed_njm_flags_after_set &
            (1U << xe::cpu::backend::x64::kX64BackendNJMOn)) != 0);
   // MXCSR should have FZ and DAZ set.
   REQUIRE((observed_vmx_fpcr_after_set & (1 << 15)) != 0);  // FZ
   REQUIRE((observed_vmx_fpcr_after_set & (1 << 6)) != 0);   // DAZ
-#elif XE_ARCH_ARM64
-  REQUIRE((observed_njm_flags_after_set &
-           (1U << xe::cpu::backend::a64::kA64BackendNJMOn)) != 0);
-  // FPCR_VMX should have FZ (bit 24) set.
-  REQUIRE((observed_vmx_fpcr_after_set & (1 << 24)) != 0);
-#endif
 }
 
 TEST_CASE("SET_NJM_OFF", "[backend]") {
   RunSetNJMTest(0);
   // NJM flag should be cleared.
-#if XE_ARCH_AMD64
   REQUIRE((observed_njm_flags_after_set &
            (1U << xe::cpu::backend::x64::kX64BackendNJMOn)) == 0);
   // MXCSR should NOT have FZ or DAZ.
   REQUIRE((observed_vmx_fpcr_after_set & (1 << 15)) == 0);
   REQUIRE((observed_vmx_fpcr_after_set & (1 << 6)) == 0);
-#elif XE_ARCH_ARM64
-  REQUIRE((observed_njm_flags_after_set &
-           (1U << xe::cpu::backend::a64::kA64BackendNJMOn)) == 0);
-  // FPCR_VMX should NOT have FZ (bit 24).
-  REQUIRE((observed_vmx_fpcr_after_set & (1 << 24)) == 0);
-#endif
 }
 
 // =============================================================================
@@ -733,15 +667,7 @@ static void FpcrClobberingBuiltin(ppc::PPCContext* ctx, void* arg0,
                                   void* arg1) {
   // Deliberately clobber FPCR to round-to-nearest (mode 0).
   // If the thunk doesn't restore, the guest will see this mode.
-#if XE_ARCH_ARM64
-#if XE_COMPILER_MSVC
-  _WriteStatusReg(0x5A20, 0ULL);
-#else
-  __asm__ volatile("msr fpcr, %0" : : "r"(0ULL));
-#endif
-#elif XE_ARCH_AMD64
   _mm_setcsr((_mm_getcsr() & ~0x6000) | 0x0000);  // round-to-nearest
-#endif
 }
 
 TEST_CASE("FPCR_PRESERVED_ACROSS_HOST_CALLBACK", "[backend]") {
@@ -749,11 +675,7 @@ TEST_CASE("FPCR_PRESERVED_ACROSS_HOST_CALLBACK", "[backend]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -821,57 +743,24 @@ TEST_CASE("FPCR_PRESERVED_ACROSS_HOST_CALLBACK", "[backend]") {
 // enough frames to have unwound through the JIT thunks.  This exercises the
 // DWARF .eh_frame data registered via __register_frame.
 
-#if !XE_PLATFORM_WIN32
 #include <execinfo.h>
 static int jit_backtrace_depth = 0;
 static void CaptureJITBacktrace(ppc::PPCContext* ctx, void* arg0, void* arg1) {
   void* frames[64];
   jit_backtrace_depth = backtrace(frames, 64);
 }
-#endif
 
 TEST_CASE("JIT_UNWIND_INFO_REGISTERED", "[backend]") {
   auto memory = std::make_unique<Memory>();
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
   processor->Setup(std::move(backend));
 
-#if XE_PLATFORM_WIN32
-  // Compile a minimal guest function and check that Windows can find its
-  // RUNTIME_FUNCTION entry via RtlLookupFunctionEntry.
-  auto module = std::make_unique<TestModule>(
-      processor.get(), "Test",
-      [](uint32_t address) { return address == 0x80000000; },
-      [](HIRBuilder& b) {
-        b.Return();
-        return true;
-      },
-      /*skip_cf_simplification=*/true);
-  processor->AddModule(std::move(module));
-  processor->backend()->CommitExecutableRange(0x80000000, 0x80010000);
-
-  auto fn = processor->ResolveFunction(0x80000000);
-  REQUIRE(fn != nullptr);
-
-  auto* guest_fn = static_cast<GuestFunction*>(fn);
-  void* code = guest_fn->machine_code();
-  REQUIRE(code != nullptr);
-
-  DWORD64 image_base = 0;
-  auto* entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(code),
-                                       &image_base, nullptr);
-  REQUIRE(entry != nullptr);
-  REQUIRE(image_base != 0);
-#else
   // On POSIX, call backtrace() from inside a JIT callback. If the .eh_frame
   // unwind info is correctly registered, backtrace will unwind through:
   //   callback -> GuestToHostThunk -> guest func -> HostToGuestThunk -> Call
@@ -908,7 +797,6 @@ TEST_CASE("JIT_UNWIND_INFO_REGISTERED", "[backend]") {
   REQUIRE(jit_backtrace_depth >= 4);
 
   memory->SystemHeapFree(stack_address);
-#endif
 
   memory.reset();
 }

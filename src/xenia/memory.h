@@ -504,21 +504,12 @@ class Memory {
   // Note that the contents at the specified host address are big-endian.
   template <typename T = uint8_t*>
   inline T TranslateVirtual(uint32_t guest_address) const {
-#if XE_PLATFORM_WIN32 == 1
-    uint8_t* host_address = virtual_membase_ + guest_address;
-    if (guest_address >= 0xE0000000) {
-      host_address += 0x1000;
-    }
-    return reinterpret_cast<T>(host_address);
-#else
     uint8_t* host_address = virtual_membase_ + guest_address;
     const auto heap = LookupHeap(guest_address);
     if (heap) {
       host_address += heap->host_address_offset();
     }
     return reinterpret_cast<T>(host_address);
-
-#endif
   }
   template <typename T>
   inline T* TranslateVirtual(TypedGuestPointer<T> guest_address) {

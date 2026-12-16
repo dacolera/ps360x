@@ -17,10 +17,6 @@
 #include <unordered_map>
 #include <vector>
 
-#if XE_PLATFORM_WIN32
-#include "xenia/base/platform_win.h"
-#endif  // XE_PLATFORM_WIN32
-
 #include "xenia/base/clock.h"
 #include "xenia/base/cvar.h"
 #include "xenia/base/logging.h"
@@ -173,12 +169,6 @@ void SDLInputDriver::LoadGameControllerDB() {
   // without a platform field are kept: they are usually the user's own.
   const std::string_view sdl_platform = SDL_GetPlatform();
   const auto is_this_platform = [sdl_platform](std::string_view platform) {
-#if XE_PLATFORM_MAC
-    // The name SDL2 used for macOS, still used by the database.
-    if (xe::utf8::equal_case(platform, "Mac OS X")) {
-      return true;
-    }
-#endif
     return xe::utf8::equal_case(platform, sdl_platform);
   };
 

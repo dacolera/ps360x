@@ -16,9 +16,7 @@
 #include "xenia/base/platform.h"
 #include "xenia/base/vec128.h"
 
-#if XE_ARCH_AMD64
 #include <xmmintrin.h>
-#endif
 
 namespace xe {
 
@@ -143,17 +141,10 @@ enum class Arm64Register {
   kV31,
 };
 
-#if XE_ARCH_AMD64
 using HostRegister = X64Register;
-#elif XE_ARCH_ARM64
-using HostRegister = Arm64Register;
-#else
-enum class HostRegister {};
-#endif  // XE_ARCH
 
 class HostThreadContext {
  public:
-#if XE_ARCH_AMD64
   uint64_t rip;
   uint32_t eflags;
   union {
@@ -198,15 +189,6 @@ class HostThreadContext {
     };
     vec128_t xmm_registers[16];
   };
-#elif XE_ARCH_ARM64
-  uint64_t x[31];
-  uint64_t sp;
-  uint64_t pc;
-  uint64_t pstate;
-  uint32_t fpsr;
-  uint32_t fpcr;
-  vec128_t v[32];
-#endif  // XE_ARCH
 
   static const char* GetRegisterName(HostRegister reg);
   std::string GetStringFromValue(HostRegister reg, bool hex) const;

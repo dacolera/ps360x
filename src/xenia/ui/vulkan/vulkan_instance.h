@@ -17,10 +17,6 @@
 #include "xenia/ui/renderdoc_api.h"
 #include "xenia/ui/vulkan/vulkan_api.h"
 
-#if XE_PLATFORM_WIN32
-#include "xenia/base/platform_win.h"
-#endif
-
 namespace xe {
 namespace ui {
 namespace vulkan {
@@ -66,13 +62,7 @@ class VulkanInstance {
 #include "xenia/ui/vulkan/functions/instance_khr_xcb_surface.inc"
 #endif
     // VK_KHR_android_surface (#9)
-#ifdef VK_USE_PLATFORM_ANDROID_KHR
-#include "xenia/ui/vulkan/functions/instance_khr_android_surface.inc"
-#endif
     // VK_KHR_win32_surface (#10)
-#ifdef VK_USE_PLATFORM_WIN32_KHR
-#include "xenia/ui/vulkan/functions/instance_khr_win32_surface.inc"
-#endif
     // VK_KHR_get_physical_device_properties2 (#60, promoted to 1.1)
 #include "xenia/ui/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc"
     // VK_EXT_debug_utils (#129)
@@ -91,12 +81,6 @@ class VulkanInstance {
     bool ext_KHR_surface = false;  // #1
 #ifdef VK_USE_PLATFORM_XCB_KHR
     bool ext_KHR_xcb_surface = false;  // #6
-#endif
-#ifdef VK_USE_PLATFORM_ANDROID_KHR
-    bool ext_KHR_android_surface = false;  // #9
-#endif
-#ifdef VK_USE_PLATFORM_WIN32_KHR
-    bool ext_KHR_win32_surface = false;  // #10
 #endif
     bool ext_1_1_KHR_get_physical_device_properties2 = false;  // #60
     bool ext_EXT_debug_utils = false;                          // #129
@@ -117,8 +101,6 @@ class VulkanInstance {
 
 #if XE_PLATFORM_LINUX
   void* loader_ = nullptr;
-#elif XE_PLATFORM_WIN32
-  HMODULE loader_ = nullptr;
 #endif
 
   Functions functions_;

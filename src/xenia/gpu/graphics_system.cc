@@ -51,12 +51,6 @@ namespace gpu {
 // systems.
 // https://developer.download.nvidia.com/devzone/devcenter/gamegraphics/files/OptimusRenderingPolicies.pdf
 // https://stackoverflow.com/questions/17458803/amd-equivalent-to-nvoptimusenablement
-#if XE_PLATFORM_WIN32
-extern "C" {
-__declspec(dllexport) uint32_t NvOptimusEnablement = 0x00000001;
-__declspec(dllexport) uint32_t AmdPowerXpressRequestHighPerformance = 1;
-}  // extern "C"
-#endif  // XE_PLATFORM_WIN32
 
 GraphicsSystem::GraphicsSystem() : frame_limiter_worker_running_(false) {
   register_file_ = reinterpret_cast<RegisterFile*>(memory::AllocFixed(
@@ -185,9 +179,6 @@ X_STATUS GraphicsSystem::Setup(cpu::Processor* processor,
             (void)kMaxVblankCatchUp;
     // Sleep for 90% of the vblank duration on Windows, spin for 10%
     // Linux uses full sleep duration due to scheduler quantum issues
-#if XE_PLATFORM_WIN32
-            constexpr double duration_scalar = 0.90;
-#endif
 #if XE_PLATFORM_LINUX
             constexpr double duration_scalar = 1.0;
 #endif
@@ -205,41 +196,6 @@ X_STATUS GraphicsSystem::Setup(cpu::Processor* processor,
               register_file()->values[XE_GPU_REG_D1MODE_V_COUNTER] +=
                   GetResolution().second;
 
-#if XE_PLATFORM_WIN32
-              if (cvars::vsync) {
-                const uint64_t current_time = Clock::QueryGuestTickCount();
-                const uint64_t tick_freq = Clock::guest_tick_frequency();
-                const uint64_t time_delta = current_time - last_frame_time;
-                const double elapsed_d =
-                    static_cast<double>(time_delta) /
-                    (static_cast<double>(tick_freq) / 1000.0);
-                if (elapsed_d >= vsync_duration_d) {
-                  last_frame_time = current_time;
-
-                  MarkVblank();
-                  const uint64_t estimated_nanoseconds = static_cast<uint64_t>(
-                      (vsync_duration_d * 1000000.0) *
-                      duration_scalar);  // 1000 microseconds = 1 ms
-
-                  threading::NanoSleep(estimated_nanoseconds);
-                }
-              }
-
-              if (!cvars::vsync) {
-                MarkVblank();
-                if (normalized_framerate_limit > 0) {
-                  // framerate_limit is over 0, vsync disabled
-                  //  - No VSYNC + limited frames defined by user
-                  uint64_t framerate_limited_sleep_time =
-                      1000000000 / normalized_framerate_limit;
-                  xe::threading::NanoSleep(framerate_limited_sleep_time);
-                } else {
-                  // framerate_limit is 0, vsync disabled
-                  //  - No VSYNC + unlimited frames
-                  xe::threading::Sleep(std::chrono::milliseconds(1));
-                }
-              }
-#endif
 #if XE_PLATFORM_LINUX
               MarkVblank();
 
@@ -300,13 +256,8 @@ X_STATUS GraphicsSystem::Setup(cpu::Processor* processor,
   // nothing and costs wake-up latency: kLowest maps to nice 15 against nice 0
   // for every other thread in the process, and any other busy program then
   // delays the guest's vblanks.
-#if XE_PLATFORM_WIN32
-  frame_limiter_worker_thread_->thread()->set_priority(
-      threading::ThreadPriority::kLowest);
-#else
   frame_limiter_worker_thread_->thread()->set_priority(
       threading::ThreadPriority::kNormal);
-#endif
 
   return X_STATUS_SUCCESS;
 }

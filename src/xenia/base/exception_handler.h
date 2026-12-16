@@ -142,29 +142,11 @@ class Exception {
   HostThreadContext* thread_context() const { return thread_context_; }
 
   // Returns the program counter where the exception occurred.
-  uint64_t pc() const {
-#if XE_ARCH_AMD64
-    return thread_context_->rip;
-#elif XE_ARCH_ARM64
-    return thread_context_->pc;
-#else
-    assert_always();
-    return 0;
-#endif  // XE_ARCH
-  }
+  uint64_t pc() const { return thread_context_->rip; }
 
   // Sets the program counter where execution will resume.
-  void set_resume_pc(uint64_t pc) {
-#if XE_ARCH_AMD64
-    thread_context_->rip = pc;
-#elif XE_ARCH_ARM64
-    thread_context_->pc = pc;
-#else
-    assert_always();
-#endif  // XE_ARCH
-  }
+  void set_resume_pc(uint64_t pc) { thread_context_->rip = pc; }
 
-#if XE_ARCH_AMD64
   // The index is relative to X64Register::kIntRegisterFirst.
   uint64_t& ModifyIntRegister(uint32_t index) {
     assert_true(index <= 15);
@@ -178,20 +160,6 @@ class Exception {
     return thread_context_->xmm_registers[index];
   }
   uint16_t modified_xmm_registers() const { return modified_xmm_registers_; }
-#elif XE_ARCH_ARM64
-  uint64_t& ModifyXRegister(uint32_t index) {
-    assert_true(index <= 30);
-    modified_x_registers_ |= UINT32_C(1) << index;
-    return thread_context_->x[index];
-  }
-  uint32_t modified_x_registers() const { return modified_x_registers_; }
-  vec128_t& ModifyVRegister(uint32_t index) {
-    assert_true(index <= 31);
-    modified_v_registers_ |= UINT32_C(1) << index;
-    return thread_context_->v[index];
-  }
-  uint32_t modified_v_registers() const { return modified_v_registers_; }
-#endif  // XE_ARCH
 
   // In case of AV, address that was read from/written to.
   uint64_t fault_address() const { return fault_address_; }
@@ -204,13 +172,8 @@ class Exception {
  private:
   Code code_ = Code::kInvalidException;
   HostThreadContext* thread_context_ = nullptr;
-#if XE_ARCH_AMD64
   uint16_t modified_int_registers_ = 0;
   uint16_t modified_xmm_registers_ = 0;
-#elif XE_ARCH_ARM64
-  uint32_t modified_x_registers_ = 0;
-  uint32_t modified_v_registers_ = 0;
-#endif  // XE_ARCH
   uint64_t fault_address_ = 0;
   AccessViolationOperation access_violation_operation_ =
       AccessViolationOperation::kUnknown;

@@ -26,10 +26,6 @@
 #include "xenia/base/string_util.h"
 #include "xenia/base/toml_fwd.h"
 
-#if XE_PLATFORM_ANDROID
-#include <jni.h>
-#endif  // XE_PLATFORM_ANDROID
-
 // cxxopts is large and only cvar.cc parses launch options, so only the types
 // the interfaces below mention are declared here.
 namespace cxxopts {
@@ -340,9 +336,6 @@ inline void AddCommandVar(ICommandVar* cv) {
 void ParseLaunchArguments(int& argc, char**& argv,
                           const std::string_view positional_help,
                           const std::vector<std::string>& positional_options);
-#if XE_PLATFORM_ANDROID
-void ParseLaunchArgumentsFromAndroidBundle(jobject bundle);
-#endif  // XE_PLATFORM_ANDROID
 
 template <typename T>
 IConfigVar* define_configvar(const char* name, T* default_value,

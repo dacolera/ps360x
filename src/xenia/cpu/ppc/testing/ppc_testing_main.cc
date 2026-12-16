@@ -28,18 +28,10 @@
 #include <unordered_set>
 #include <vector>
 
-#if XE_ARCH_AMD64
 #include "xenia/cpu/backend/x64/x64_backend.h"
-#elif XE_ARCH_ARM64
-#include "xenia/cpu/backend/a64/a64_backend.h"
-#endif  // XE_ARCH
 
-#if XE_COMPILER_MSVC
-#include "xenia/base/platform_win.h"
-#else
 #include <sys/wait.h>
 #include <unistd.h>
-#endif  // XE_COMPILER_MSVC
 
 DEFINE_path(test_path, "src/xenia/cpu/ppc/testing/",
             "Directory scanned for test files.", "Other");
@@ -249,22 +241,12 @@ class TestRunner {
 
     std::unique_ptr<xe::cpu::backend::Backend> backend;
     if (!backend) {
-#if XE_ARCH_AMD64
       if (cvars::cpu == "x64") {
         backend.reset(new xe::cpu::backend::x64::X64Backend());
       }
-#elif XE_ARCH_ARM64
-      if (cvars::cpu == "a64") {
-        backend.reset(new xe::cpu::backend::a64::A64Backend());
-      }
-#endif  // XE_ARCH
       if (cvars::cpu == "any") {
         if (!backend) {
-#if XE_ARCH_AMD64
           backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-          backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif  // XE_ARCH
         }
       }
     }
@@ -309,7 +291,6 @@ class TestRunner {
       return false;
     }
 
-#if XE_ARCH_AMD64
     // Reset MXCSR and backend flags to default FPU state before each test.
     // Without this, a previous test using VMX mode may leave FTZ/DAZ set,
     // causing subsequent scalar FPU tests to incorrectly flush denormals.
@@ -321,22 +302,6 @@ class TestRunner {
           x64_backend->BackendContextForGuestContext(thread_state_->context());
       bctx->flags &= ~(1U << xe::cpu::backend::x64::kX64BackendMXCSRModeBit);
     }
-#elif XE_ARCH_ARM64
-    // Reset FPCR and backend flags to default FPU state before each test.
-    {
-      auto* a64_backend = static_cast<xe::cpu::backend::a64::A64Backend*>(
-          processor_->backend());
-      auto* bctx =
-          a64_backend->BackendContextForGuestContext(thread_state_->context());
-      bctx->flags &= ~(1U << xe::cpu::backend::a64::kA64BackendFPCRModeBit);
-      // Explicitly reset the hardware FPCR to default FPU mode (0 = round
-      // nearest, no flush-to-zero, no default-NaN). Without this, a previous
-      // test that set VMX mode (FZ|DN) leaves the hardware FPCR dirty, and
-      // subsequent scalar FP tests produce wrong NaN results because DN=1
-      // causes ARM64 to return the default NaN instead of propagating inputs.
-      a64_backend->SetGuestRoundingMode(thread_state_->context(), 0);
-    }
-#endif
 
     // Execute test.
     auto fn = processor_->ResolveFunction(test_case.address);
@@ -485,16 +450,6 @@ bool DiscoverTests(const std::filesystem::path& test_path,
   return true;
 }
 
-#if XE_COMPILER_MSVC
-int filter(unsigned int code) {
-  if (code == EXCEPTION_ILLEGAL_INSTRUCTION) {
-    return EXCEPTION_EXECUTE_HANDLER;
-  }
-  return EXCEPTION_CONTINUE_SEARCH;
-}
-#endif  // XE_COMPILER_MSVC
-
-#if !XE_COMPILER_MSVC
 // Run test in isolated child process to catch crashes
 enum class TestResult {
   kPassed,
@@ -593,33 +548,10 @@ TestResult RunTestInChildProcess(TestSuite& test_suite, TestCase& test_case) {
   fflush(stderr);
   return TestResult::kFailed;
 }
-#endif  // !XE_COMPILER_MSVC
 
 void ProtectedRunTest(TestSuite& test_suite, TestRunner* runner,
                       TestCase& test_case, int& failed_count,
                       int& passed_count) {
-#if XE_COMPILER_MSVC
-  try {
-    if (!runner->Setup(test_suite)) {
-      fprintf(stderr, "  [%s] FAILED SETUP\n", test_case.name.c_str());
-      fflush(stderr);
-      ++failed_count;
-      return;
-    }
-    if (runner->Run(test_case)) {
-      ++passed_count;
-    } else {
-      fprintf(stderr, "  [%s] FAILED\n", test_case.name.c_str());
-      fflush(stderr);
-      ++failed_count;
-    }
-  } catch (const std::exception& e) {
-    fprintf(stderr, "  [%s] CRASHED (C++ exception: %s)\n",
-            test_case.name.c_str(), e.what());
-    fflush(stderr);
-    ++failed_count;
-  }
-#else
   // Use fork to isolate crashes on POSIX systems
   // Note: runner parameter is not used on POSIX
   (void)runner;  // Suppress unused parameter warning
@@ -630,7 +562,6 @@ void ProtectedRunTest(TestSuite& test_suite, TestRunner* runner,
   } else {
     ++failed_count;
   }
-#endif  // XE_COMPILER_MSVC
 }
 
 bool RunTests(const std::vector<std::string>& test_names) {
@@ -638,9 +569,7 @@ bool RunTests(const std::vector<std::string>& test_names) {
   int failed_count = 0;
   int passed_count = 0;
 
-#if XE_ARCH_AMD64
   XELOGI("Instruction feature mask {}.", cvars::x64_extension_mask);
-#endif  // XE_ARCH_AMD64
 
   // Load skip list
   auto skip_list = LoadSkipList(cvars::test_skip_file);
@@ -711,51 +640,6 @@ bool RunTests(const std::vector<std::string>& test_names) {
 
   auto start_time = std::chrono::steady_clock::now();
 
-#if XE_COMPILER_MSVC
-  // On Windows, run tests serially grouped by suite
-  TestRunner runner;
-  int suite_index = 0;
-  int suite_total = 0;
-  size_t tests_done = 0;
-  size_t total_tests = all_tests.size();
-  for (auto& test_suite : test_suites) {
-    for (auto& test_case : test_suite.test_cases()) {
-      if (skip_list.find(test_case.name) == skip_list.end()) {
-        ++suite_total;
-        break;
-      }
-    }
-  }
-  for (auto& test_suite : test_suites) {
-    // Collect non-skipped test cases for this suite
-    std::vector<TestCase*> suite_tests;
-    for (auto& test_case : test_suite.test_cases()) {
-      if (skip_list.find(test_case.name) == skip_list.end()) {
-        suite_tests.push_back(&test_case);
-      }
-    }
-    if (suite_tests.empty()) {
-      continue;
-    }
-    ++suite_index;
-
-    int pct =
-        total_tests ? static_cast<int>(tests_done * 100 / total_tests) : 0;
-    fprintf(stdout, "[%d/%d] %s (%zu tests) %d%%\n", suite_index, suite_total,
-            test_suite.name().c_str(), suite_tests.size(), pct);
-    fflush(stdout);
-    for (size_t i = 0; i < suite_tests.size(); i++) {
-      ProtectedRunTest(test_suite, &runner, *suite_tests[i], failed_count,
-                       passed_count);
-      ++tests_done;
-      if ((i + 1) % 500 == 0 && i + 1 < suite_tests.size()) {
-        pct = static_cast<int>(tests_done * 100 / total_tests);
-        fprintf(stdout, "  ... %zu/%zu %d%%\n", i + 1, suite_tests.size(), pct);
-        fflush(stdout);
-      }
-    }
-  }
-#else
   // On POSIX, run tests in parallel using thread pool + fork per test.
   // Each thread forks one child at a time, ensuring only one Memory/shm
   // instance per thread (avoids shm name collisions between concurrent
@@ -847,7 +731,6 @@ bool RunTests(const std::vector<std::string>& test_names) {
   for (auto& thread : threads) {
     thread.join();
   }
-#endif
 
   auto end_time = std::chrono::steady_clock::now();
   auto elapsed_sec =

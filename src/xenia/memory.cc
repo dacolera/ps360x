@@ -397,47 +397,6 @@ void Memory::Reset() {
   heaps_.physical.Reset();
 }
 // clang does not like non-standard layout offsetof
-#if XE_COMPILER_MSVC == 1 && XE_COMPILER_CLANG_CL == 0
-XE_NOALIAS
-const BaseHeap* Memory::LookupHeap(uint32_t address) const {
-#define HEAP_INDEX(name) \
-  offsetof(Memory, heaps_.name) - offsetof(Memory, heaps_)
-
-  const char* heap_select = (const char*)&this->heaps_;
-
-  unsigned selected_heap_offset = 0;
-  unsigned high_nibble = address >> 28;
-
-  if (high_nibble < 0x4) {
-    selected_heap_offset = HEAP_INDEX(v00000000);
-  } else if (address < 0x7F000000) {
-    selected_heap_offset = HEAP_INDEX(v40000000);
-  } else if (address < 0x7FC80000) {
-    selected_heap_offset = HEAP_INDEX(v7F000000);
-  } else if (high_nibble < 0x8) {
-    heap_select = nullptr;
-  } else if (high_nibble < 0x9) {
-    selected_heap_offset = HEAP_INDEX(v80000000);
-    // return &heaps_.v80000000;
-  } else if (high_nibble < 0xA) {
-    // return &heaps_.v90000000;
-    selected_heap_offset = HEAP_INDEX(v90000000);
-  } else if (high_nibble < 0xC) {
-    // return &heaps_.vA0000000;
-    selected_heap_offset = HEAP_INDEX(vA0000000);
-  } else if (high_nibble < 0xE) {
-    // return &heaps_.vC0000000;
-    selected_heap_offset = HEAP_INDEX(vC0000000);
-  } else if (address < 0xFFD00000) {
-    // return &heaps_.vE0000000;
-    selected_heap_offset = HEAP_INDEX(vE0000000);
-  } else {
-    //  return nullptr;
-    heap_select = nullptr;
-  }
-  return reinterpret_cast<const BaseHeap*>(selected_heap_offset + heap_select);
-}
-#else
 XE_NOALIAS
 const BaseHeap* Memory::LookupHeap(uint32_t address) const {
   if (address < 0x40000000) {
@@ -462,7 +421,6 @@ const BaseHeap* Memory::LookupHeap(uint32_t address) const {
     return nullptr;
   }
 }
-#endif
 
 xe::memory::PageAccess Memory::QueryRangeAccess(uint32_t address,
                                                 uint32_t length) {
@@ -2434,12 +2392,8 @@ XE_NOINLINE void PhysicalHeap::EnableAccessCallbacksInner(
     // polled for the last time without releasing the lock.
     SystemPageFlagsBlock& page_flags_block = sys_page_flags[i >> 6];
 
-#if XE_ARCH_AMD64 == 1
     // x86 modulus shift
     uint64_t page_flags_bit = uint64_t(1) << i;
-#else
-    uint64_t page_flags_bit = uint64_t(1) << (i & 63);
-#endif
 
     xe::memory::PageAccess current_page_access = SystemPageGuestAccess(i);
     bool protect_system_page = false;

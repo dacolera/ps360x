@@ -15,12 +15,6 @@
 #include "xenia/base/math.h"
 #include "xenia/base/mutex.h"
 
-#if defined(_WIN32)
-
-#include "xenia/base/platform_win.h"
-
-#endif
-
 DEFINE_bool(clock_no_scaling, false,
             "Disable scaling code. Time management and locking is bypassed. "
             "Guest system time is directly pulled from host.",

@@ -17,14 +17,6 @@
 #include "xenia/base/cvar.h"
 #include "xenia/cpu/backend/backend.h"
 
-#if XE_PLATFORM_WIN32 == 1
-// we use KUSER_SHARED's systemtime field, which is at a fixed address and
-// obviously windows specific, to get the start/end time for a function using
-// rdtsc would be too slow and skew the results by consuming extra cpu time, so
-// we have lower time precision but better overall accuracy
-#define XE_X64_PROFILER_AVAILABLE 1
-#endif
-
 DECLARE_int64(x64_extension_mask);
 DECLARE_int64(max_stackpoints);
 DECLARE_bool(enable_host_guest_stack_synchronization);

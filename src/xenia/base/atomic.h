@@ -16,66 +16,6 @@
 
 namespace xe {
 
-#if XE_PLATFORM_WIN32
-
-inline int32_t atomic_inc(volatile int32_t* value) {
-  return _InterlockedIncrement(reinterpret_cast<volatile long*>(value));
-}
-inline int32_t atomic_dec(volatile int32_t* value) {
-  return _InterlockedDecrement(reinterpret_cast<volatile long*>(value));
-}
-inline int32_t atomic_or(volatile int32_t* value, int32_t nv) {
-  return _InterlockedOr(reinterpret_cast<volatile long*>(value), nv);
-}
-
-inline int32_t atomic_and(volatile int32_t* value, int32_t nv) {
-  return _InterlockedAnd(reinterpret_cast<volatile long*>(value), nv);
-}
-
-inline int32_t atomic_xor(volatile int32_t* value, int32_t nv) {
-  return _InterlockedXor(reinterpret_cast<volatile long*>(value), nv);
-}
-
-inline int32_t atomic_exchange(int32_t new_value, volatile int32_t* value) {
-  return _InterlockedExchange(reinterpret_cast<volatile long*>(value),
-                              new_value);
-}
-inline int64_t atomic_exchange(int64_t new_value, volatile int64_t* value) {
-  return _InterlockedExchange64(reinterpret_cast<volatile long long*>(value),
-                                new_value);
-}
-
-inline int32_t atomic_exchange_add(int32_t amount, volatile int32_t* value) {
-  return _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(value),
-                                 amount);
-}
-inline int64_t atomic_exchange_add(int64_t amount, volatile int64_t* value) {
-  return _InterlockedExchangeAdd64(reinterpret_cast<volatile long long*>(value),
-                                   amount);
-}
-
-inline bool atomic_cas(int32_t old_value, int32_t new_value,
-                       volatile int32_t* value) {
-  return _InterlockedCompareExchange(reinterpret_cast<volatile long*>(value),
-                                     new_value, old_value) == old_value;
-}
-inline bool atomic_cas(int64_t old_value, int64_t new_value,
-                       volatile int64_t* value) {
-  return _InterlockedCompareExchange64(
-             reinterpret_cast<volatile long long*>(value), new_value,
-             old_value) == old_value;
-}
-
-// Atomic store with release semantics (for releasing locks)
-inline void atomic_store_release(int32_t new_value, volatile int32_t* value) {
-  _InterlockedExchange(reinterpret_cast<volatile long*>(value), new_value);
-}
-inline void atomic_store_release(uint32_t new_value, volatile uint32_t* value) {
-  _InterlockedExchange(reinterpret_cast<volatile long*>(value), new_value);
-}
-
-#else
-
 inline int32_t atomic_inc(volatile int32_t* value) {
   return __sync_add_and_fetch(value, 1);
 }
@@ -132,8 +72,6 @@ inline bool atomic_cas(int64_t old_value, int64_t new_value,
   return __sync_bool_compare_and_swap(
       reinterpret_cast<volatile int64_t*>(value), old_value, new_value);
 }
-
-#endif  // XE_PLATFORM
 
 inline uint32_t atomic_inc(volatile uint32_t* value) {
   return static_cast<uint32_t>(

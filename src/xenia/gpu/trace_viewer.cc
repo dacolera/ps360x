@@ -69,7 +69,6 @@ bool TraceViewer::OnInitialize() {
   // On Android, however, there's no synchronous file picker, and the trace file
   // must be picked externally and provided to the trace viewer activity via the
   // intent.
-#if !XE_PLATFORM_ANDROID
   if (path.empty()) {
     auto file_picker = xe::ui::FilePicker::Create();
     file_picker->set_mode(ui::FilePicker::Mode::kOpen);
@@ -87,7 +86,6 @@ bool TraceViewer::OnInitialize() {
       }
     }
   }
-#endif  // !XE_PLATFORM_ANDROID
 
   if (path.empty()) {
     xe::ShowSimpleMessageBox(xe::SimpleMessageBoxType::Warning,

@@ -36,10 +36,6 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "third_party/imgui/imstb_truetype.h"
 
-#if XE_PLATFORM_WIN32
-#include <ShlObj_core.h>
-#endif
-
 #if XE_PLATFORM_LINUX
 #include <fontconfig/fontconfig.h>
 
@@ -353,7 +349,7 @@ void ImGuiDrawer::SetupNotificationTextures() {
   }
 }
 
-#if XE_PLATFORM_WIN32 || XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX
 static ImFontConfig MakeCjkFontConfig() {
   ImFontConfig font_config;
   font_config.MergeMode = true;
@@ -361,23 +357,6 @@ static ImFontConfig MakeCjkFontConfig() {
   font_config.PixelSnapH = true;
   font_config.RasterizerMultiply = 1.15f;
   return font_config;
-}
-#endif
-
-#if XE_PLATFORM_WIN32
-// Returns an empty path if the folder can't be found.
-static std::filesystem::path GetWindowsFontsDir() {
-  PWSTR fonts_dir = nullptr;
-  std::filesystem::path path;
-  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Fonts, 0, nullptr, &fonts_dir))) {
-    path = fonts_dir;
-  } else {
-    XELOGW("Unable to find Windows fonts directory");
-  }
-
-  // Required even on failure.
-  CoTaskMemFree(fonts_dir);
-  return path;
 }
 #endif
 
@@ -471,25 +450,7 @@ static std::string MatchFontconfigFont(FcPattern* pattern) {
 
 bool ImGuiDrawer::LoadSystemFont(ImGuiIO& io, ImFontConfig& font_config,
                                  float font_size) {
-#if XE_PLATFORM_WIN32
-  std::filesystem::path font_path = GetWindowsFontsDir();
-  if (font_path.empty()) {
-    return false;
-  }
-
-  font_path /= "tahoma.ttf";
-  if (!std::filesystem::exists(font_path)) {
-    return false;
-  }
-
-  ImFont* font = io.Fonts->AddFontFromFileTTF(
-      xe::path_to_utf8(font_path).c_str(), font_size, &font_config);
-  if (!font) {
-    XELOGE("Failed to load font: {}", font_path);
-    return false;
-  }
-  return true;
-#elif XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX
   // Any distribution has a monospace font, which keeps UI columns even.
   FcPattern* pattern =
       FcNameParse(reinterpret_cast<const FcChar8*>("monospace"));
@@ -518,22 +479,7 @@ bool ImGuiDrawer::LoadSystemFont(ImGuiIO& io, ImFontConfig& font_config,
 }
 
 void ImGuiDrawer::LoadJapaneseFont(ImGuiIO& io, float font_size) {
-#if XE_PLATFORM_WIN32
-  std::filesystem::path jp_font_path = GetWindowsFontsDir();
-  if (jp_font_path.empty()) {
-    return;
-  }
-
-  jp_font_path /= "msgothic.ttc";
-  if (!std::filesystem::exists(jp_font_path)) {
-    XELOGW("Unable to load Japanese font; JP characters will be boxes");
-    return;
-  }
-
-  ImFontConfig jp_font_config = MakeCjkFontConfig();
-  io.Fonts->AddFontFromFileTTF(xe::path_to_utf8(jp_font_path).c_str(),
-                               font_size, &jp_font_config);
-#elif XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX
   if (IsFontLoadable(xe::ui::embedded_font::MPLUS1p_Regular_ttf_data,
                      xe::ui::embedded_font::MPLUS1p_Regular_ttf_size)) {
     ImFontConfig jp_font_config = MakeCjkFontConfig();

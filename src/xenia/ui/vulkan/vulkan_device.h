@@ -211,10 +211,6 @@ class VulkanDevice {
     bool ext_1_3_KHR_maintenance4 = false;       // #414
     bool ext_EXT_conditional_rendering = false;  // #82
     bool ext_EXT_depth_bias_control = false;     // #284
-#if XE_PLATFORM_WIN32
-    // VK_EXT_full_screen_exclusive (#256, Windows only)
-    bool ext_EXT_full_screen_exclusive = false;
-#endif
   };
 
   const Extensions& extensions() const { return extensions_; }

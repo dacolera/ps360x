@@ -20,17 +20,11 @@
 #include "xenia/kernel/xthread.h"
 #include "xenia/xbox.h"
 
-#ifdef XE_PLATFORM_WIN32
-// NOTE: must be included last as it expects windows.h to already be included.
-#define _WINSOCK_DEPRECATED_NO_WARNINGS  // inet_addr
-#include <winsock2.h>                    // NOLINT(build/include_order)
-#else
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/ip.h>
 #include <sys/select.h>
 #include <sys/socket.h>
-#endif
 
 namespace xe {
 namespace kernel {
@@ -301,22 +295,11 @@ dword_result_t NetDll_WSAStartup_entry(dword_t caller, word_t version,
   // TODO(benvanik): abstraction layer needed.
   int ret = 0;
 
-#ifdef XE_PLATFORM_WIN32
-  WSADATA wsaData = {};
-
-  ret = WSAStartup(version, &wsaData);
-#endif
-
   if (data_ptr) {
     data_ptr.Zero();
 
-#ifdef XE_PLATFORM_WIN32
-    data_ptr->version = wsaData.wVersion;
-    data_ptr->version_high = wsaData.wHighVersion;
-#else
     data_ptr->version = version.value();
     data_ptr->version_high = 0x0202;
-#endif
   }
 
   // DEBUG
