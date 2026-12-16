@@ -38,6 +38,31 @@ for var in PS360X_CANARY_DIR PS360X_GAMES_DIR; do
   fi
 done
 
+# The NVIDIA GPU of the host, when there is one, without
+# nvidia-container-toolkit: the device nodes and the driver's libraries are
+# mounted, and PS360X_HOST_VK_ICD names its Vulkan ICD. Nothing uses it
+# unless asked to (the game canary does; the GPU canary stays on lavapipe).
+# PS360X_NO_HOST_GPU=1 leaves it out.
+if [ -z "${PS360X_NO_HOST_GPU:-}" ] && [ -e /dev/nvidia0 ] &&
+   [ -f /usr/share/vulkan/icd.d/nvidia_icd.json ]; then
+  libdir=/usr/lib/x86_64-linux-gnu
+  for lib in "${libdir}"/libnvidia*.so* "${libdir}"/libGLX_nvidia.so* \
+             "${libdir}"/libEGL_nvidia.so* "${libdir}"/libcuda.so*; do
+    [ -e "${lib}" ] && extra+=(-v "${lib}:/opt/host-gpu/$(basename "${lib}"):ro")
+  done
+  for dev in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-modeset /dev/nvidia-uvm \
+             /dev/nvidia-uvm-tools /dev/nvidia-caps/*; do
+    [ -e "${dev}" ] && extra+=(--device "${dev}")
+  done
+  # Without an X display the ICD initializes through EGL, which glvnd finds
+  # through this vendor file.
+  egl_vendor=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+  [ -f "${egl_vendor}" ] && extra+=(-v "${egl_vendor}:${egl_vendor}:ro")
+  extra+=(-v /usr/share/vulkan/icd.d/nvidia_icd.json:/opt/host-gpu/icd.json:ro
+          -e PS360X_HOST_VK_ICD=/opt/host-gpu/icd.json
+          -e PS360X_HOST_GPU_LIBS=/opt/host-gpu)
+fi
+
 tty_flags=()
 if [ -t 0 ] && [ -t 1 ]; then
   tty_flags=(-it)

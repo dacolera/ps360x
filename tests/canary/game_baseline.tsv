@@ -1,5 +1,8 @@
 # Game canary (N3) baseline: the status each title reaches.
 # Regenerate with: tools/docker/run.sh tools/canary/game_canary.py run --update-baseline
+# Some titles render differently on another GPU or driver, so the
+# baseline records the one it was made on.
+# gpu: NVIDIA GeForce RTX 4090; 575.57.08
 # title_id	status	name
 415607F7	ok	Guitar Hero III
 41560801	ok	Hot Wheels Beat That
@@ -17,5 +20,5 @@
 4D53084D	ok	Forza Motorsport 3
 4E4D083A	frozen	Dark Souls
 53510806	ok	Final Fantasy XIII-2 (Crystal Tools)
-545408A7	ok	Grand Theft Auto V (RAGE)
+545408A7	black	Grand Theft Auto V (RAGE)
 5553088C	ok	Far Cry 3 (Dunia)
