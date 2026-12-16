@@ -1,0 +1,31 @@
+# GPU canary (N2) titles. Each title is booted once without input, and a
+# single frame GPU trace is captured at each listed frame. The traces are
+# then replayed by xenia-gpu-vulkan-trace-dump on every CI run.
+#
+# Packages are looked up by title ID under PS360X_GAMES_DIR, as
+# <any folder>/<title id>/00007000/<package> (Games on Demand layout).
+# Game data never enters the repository: only these IDs and the hashes in
+# gpu_baseline.tsv do.
+#
+# Final Fantasy XIII-2 stays out: it shows only black frames up to frame
+# 3000 without input. Far Cry 3 and Guitar Hero III do not reach their later
+# frames within the capture timeout on lavapipe.
+#
+# title_id	frames	name (engine)
+41560801	60,300,900	Hot Wheels Beat That
+4D5307D5	300,1200,3000	Gears of War (Unreal Engine 3)
+425307E3	300,1200,3000	Dishonored (Unreal Engine 3)
+4D53084D	300,1200,3000	Forza Motorsport 3
+4D5307F1	300,1200,3000	Fable 2
+4D5307DC	300,1200,3000	Crackdown
+545408A7	300,1200,3000	Grand Theft Auto V (RAGE)
+454108E3	300,1200,3000	Crysis 2 (CryEngine 3)
+434307DF	300,1200,3000	Devil May Cry 4 (MT Framework)
+425307E6	300,1200,3000	Skyrim (Creation)
+425307D5	300,1200,3000	Fallout 3 (Gamebryo)
+4E4D083A	300,1200,3000	Dark Souls
+45410857	300,1200,3000	Dead Space
+434D083D	300,1200,3000	DiRT 3 (EGO)
+5553088C	300,1200	Far Cry 3 (Dunia)
+415607F7	300	Guitar Hero III
+494F07D4	300,1200,3000	Deadly Premonition

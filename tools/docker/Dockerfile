@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libc++-dev libc++abi-dev libgtk-3-dev liblz4-dev libudev-dev libasound2-dev \
       libpulse-dev libpipewire-0.3-dev libvulkan-dev libx11-xcb-dev libxcb1-dev \
       libfontconfig-dev xz-utils \
+      mesa-vulkan-drivers xvfb xauth procps python3-pil \
  && wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key > /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
  && add-apt-repository -y "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
  && apt-get update && apt-get install -y --no-install-recommends clang-20 lld-20 llvm-20 clang-format-20 \
