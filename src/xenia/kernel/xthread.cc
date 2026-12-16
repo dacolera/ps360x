@@ -9,9 +9,7 @@
 
 #include "xenia/kernel/xthread.h"
 
-#if !XE_PLATFORM_WIN32
 #include <signal.h>
-#endif
 
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
@@ -612,7 +610,6 @@ void XThread::Execute() {
   // On Windows, setjmp/longjmp is used because MSVC's longjmp performs SEH
   // stack unwinding which already calls destructors.
   uint32_t next_address;
-#if !XE_PLATFORM_WIN32
   try {
     exit_code = static_cast<int>(kernel_state()->processor()->Execute(
         thread_state_, address, args.data(), args.size()));
@@ -645,27 +642,6 @@ void XThread::Execute() {
       next_address = e.address;
     }
   }
-#else
-  if (setjmp(reentry_jmp_buf_) != 0) {
-    next_address = reentry_address_;
-  } else {
-    exit_code = static_cast<int>(kernel_state()->processor()->Execute(
-        thread_state_, address, args.data(), args.size()));
-    next_address = 0;
-  }
-
-  while (next_address != 0) {
-    if (setjmp(reentry_jmp_buf_) != 0) {
-      next_address = reentry_address_;
-    } else {
-      kernel_state()->processor()->ExecuteRaw(thread_state_, next_address);
-      next_address = 0;
-      if (want_exit_code) {
-        exit_code = static_cast<int>(thread_state_->context()->r[3]);
-      }
-    }
-  }
-#endif
 
   // If we got here it means the execute completed without an exit being called.
   // Treat the return code as an implicit exit code (if desired).
@@ -676,15 +652,10 @@ void XThread::Reenter(uint32_t address) {
   // Called when the game switches fiber stacks (e.g., via
   // KeSetCurrentStackPointers in games like Forza Horizon 2).
   // Must unwind through all frames between here and Execute().
-#if !XE_PLATFORM_WIN32
   // Throw a C++ exception that unwinds through JIT frames (using DWARF
   // .eh_frame info) and host frames (using compiler-generated DWARF),
   // calling destructors properly along the way.
   throw FiberReentryException{address};
-#else
-  reentry_address_ = address;
-  std::longjmp(reentry_jmp_buf_, 1);
-#endif
 }
 
 void XThread::EnterCriticalRegion() {
@@ -927,30 +898,6 @@ X_STATUS XThread::Resume(uint32_t* out_suspend_count) {
   auto guest_thread = guest_object<X_KTHREAD>();
   uint32_t unused_host_suspend_count = 0;
 
-#if XE_PLATFORM_WIN32
-  // KeResumeThread leaves a count of 0 alone and returns 0.
-  auto suspend_count =
-      reinterpret_cast<std::atomic_uint8_t*>(&guest_thread->suspend_count);
-  uint8_t previous_suspend_count = suspend_count->load();
-  while (previous_suspend_count &&
-         !suspend_count->compare_exchange_weak(previous_suspend_count,
-                                               previous_suspend_count - 1)) {
-  }
-
-  if (out_suspend_count) {
-    *out_suspend_count = previous_suspend_count;
-  }
-
-  if (!previous_suspend_count) {
-    return X_STATUS_SUCCESS;
-  }
-
-  if (thread_->Resume(&unused_host_suspend_count)) {
-    return X_STATUS_SUCCESS;
-  } else {
-    return X_STATUS_UNSUCCESSFUL;
-  }
-#else
   // Use mutex to protect suspend_count access and coordinate with SelfSuspend.
   bool should_resume_host = false;
   {
@@ -971,7 +918,6 @@ X_STATUS XThread::Resume(uint32_t* out_suspend_count) {
     thread_->Resume(&unused_host_suspend_count);
   }
   return X_STATUS_SUCCESS;
-#endif
 }
 
 X_STATUS XThread::Suspend(uint32_t* out_suspend_count) {
@@ -994,13 +940,11 @@ X_STATUS XThread::Suspend(uint32_t* out_suspend_count) {
     *out_suspend_count = previous_suspend_count;
   }
 
-#if !XE_PLATFORM_WIN32
   // Resume only resumes the host thread once the count is back to 0, so only
   // suspend it when the count leaves 0.
   if (previous_suspend_count) {
     return X_STATUS_SUCCESS;
   }
-#endif
 
   // If we are suspending ourselves, we can't hold the lock.
   uint32_t unused_host_suspend_count = 0;
@@ -1012,7 +956,6 @@ X_STATUS XThread::Suspend(uint32_t* out_suspend_count) {
   }
 }
 
-#if !XE_PLATFORM_WIN32
 X_STATUS XThread::SelfSuspend(uint32_t* out_suspend_count) {
   auto guest_thread = guest_object<X_KTHREAD>();
   std::unique_lock<std::mutex> lock(suspend_mutex_);
@@ -1032,7 +975,6 @@ X_STATUS XThread::SelfSuspend(uint32_t* out_suspend_count) {
       lock, [guest_thread]() { return guest_thread->suspend_count == 0; });
   return X_STATUS_SUCCESS;
 }
-#endif  // !XE_PLATFORM_WIN32
 
 X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable,
                         uint64_t interval) {

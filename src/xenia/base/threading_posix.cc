@@ -35,13 +35,6 @@
 
 #include "logging.h"
 
-#if XE_PLATFORM_ANDROID
-#include <dlfcn.h>
-
-#include "xenia/base/main_android.h"
-#include "xenia/base/string_util.h"
-#endif
-
 #if XE_PLATFORM_LINUX
 // SIGEV_THREAD_ID in timer_create(...) is a Linux extension
 #define XE_HAS_SIGEV_THREAD_ID 1
@@ -57,35 +50,6 @@
 
 namespace xe {
 namespace threading {
-
-#if XE_PLATFORM_ANDROID
-// May be null if no dynamically loaded functions are required.
-static void* android_libc_;
-// API 26+.
-static int (*android_pthread_getname_np_)(pthread_t pthread, char* buf,
-                                          size_t n);
-
-void AndroidInitialize() {
-  if (xe::GetAndroidApiLevel() >= 26) {
-    android_libc_ = dlopen("libc.so", RTLD_NOW);
-    assert_not_null(android_libc_);
-    if (android_libc_) {
-      android_pthread_getname_np_ =
-          reinterpret_cast<decltype(android_pthread_getname_np_)>(
-              dlsym(android_libc_, "pthread_getname_np"));
-      assert_not_null(android_pthread_getname_np_);
-    }
-  }
-}
-
-void AndroidShutdown() {
-  android_pthread_getname_np_ = nullptr;
-  if (android_libc_) {
-    dlclose(android_libc_);
-    android_libc_ = nullptr;
-  }
-}
-#endif
 
 template <typename _Rep, typename _Period>
 timespec DurationToTimeSpec(std::chrono::duration<_Rep, _Period> duration) {
@@ -226,35 +190,7 @@ void NanoSleep(int64_t duration) {
             static_cast<long>(duration % 1000000000LL)});
 }
 
-void NanoSleepPrecise(int64_t ns) {
-#if XE_PLATFORM_MAC
-  // Darwin's nanosleep can oversleep by 100-500us under load. Land precisely
-  // on the deadline by using mach_wait_until for the bulk of the wait and
-  // busy-waiting the last ~200us.
-  if (ns <= 0) {
-    return;
-  }
-  static const mach_timebase_info_data_t tb = [] {
-    mach_timebase_info_data_t i;
-    mach_timebase_info(&i);
-    return i;
-  }();
-  constexpr uint64_t kSpinTailNs = 200'000;
-  const uint64_t deadline =
-      mach_absolute_time() +
-      static_cast<uint64_t>((static_cast<__uint128_t>(ns) * tb.denom) /
-                            tb.numer);
-  const uint64_t spin_tail = static_cast<uint64_t>(
-      (static_cast<__uint128_t>(kSpinTailNs) * tb.denom) / tb.numer);
-  if (deadline > mach_absolute_time() + spin_tail) {
-    mach_wait_until(deadline - spin_tail);
-  }
-  while (mach_absolute_time() < deadline) {
-  }
-#else
-  NanoSleep(ns);
-#endif
-}
+void NanoSleepPrecise(int64_t ns) { NanoSleep(ns); }
 
 // TODO(bwrsandman) Implement by allowing alert interrupts from IO operations
 thread_local bool alertable_state_ = false;
@@ -772,14 +708,10 @@ std::condition_variable owned_mutants_unpinned;
 class OwnedMutantsCancelGuard {
  public:
   OwnedMutantsCancelGuard() {
-#if !XE_PLATFORM_ANDROID
     pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous_state_);
-#endif
   }
   ~OwnedMutantsCancelGuard() {
-#if !XE_PLATFORM_ANDROID
     pthread_setcancelstate(previous_state_, nullptr);
-#endif
   }
 
  private:
@@ -1024,9 +956,6 @@ class PosixCondition<Thread> final : public PosixConditionBase {
         state_(State::kUninitialized),
         suspend_count_(0) {
     sem_init(&suspend_sem_, 0, 0);
-#if XE_PLATFORM_ANDROID
-    android_pre_api_26_name_[0] = '\0';
-#endif
   }
   bool Initialize(Thread::CreationParameters params,
                   ThreadStartData* start_data) {
@@ -1070,9 +999,6 @@ class PosixCondition<Thread> final : public PosixConditionBase {
         suspend_count_(0),
         adopted_(true) {
     sem_init(&suspend_sem_, 0, 0);
-#if XE_PLATFORM_ANDROID
-    android_pre_api_26_name_[0] = '\0';
-#endif
   }
 
   ~PosixCondition() override {
@@ -1081,16 +1007,9 @@ class PosixCondition<Thread> final : public PosixConditionBase {
     //  instead on relying on killing them using pthread_cancel.
     /*
     if (thread_ && !signaled_) {
-#if XE_PLATFORM_ANDROID
-      if (pthread_kill(thread_,
-                       GetSystemSignal(SignalType::kThreadTerminate)) != 0) {
-        assert_always();
-      }
-#else
       if (pthread_cancel(thread_) != 0) {
         assert_always();
       }
-#endif
       if (pthread_join(thread_, nullptr) != 0) {
         assert_always();
       }
@@ -1105,24 +1024,9 @@ class PosixCondition<Thread> final : public PosixConditionBase {
     auto result = std::array<char, 17>{'\0'};
     std::unique_lock lock(state_mutex_);
     if (state_ != State::kUninitialized && state_ != State::kFinished) {
-#if XE_PLATFORM_ANDROID
-      // pthread_getname_np was added in API 26 - below that, store the name in
-      // this object, which may be only modified through Xenia threading, but
-      // should be enough in most cases.
-      if (android_pthread_getname_np_) {
-        if (android_pthread_getname_np_(thread_, result.data(),
-                                        result.size() - 1) != 0) {
-          assert_always();
-        }
-      } else {
-        std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
-        std::strcpy(result.data(), android_pre_api_26_name_);
-      }
-#else
       if (pthread_getname_np(thread_, result.data(), result.size() - 1) != 0) {
         assert_always();
       }
-#endif
     }
     return std::string(result.data());
   }
@@ -1132,38 +1036,17 @@ class PosixCondition<Thread> final : public PosixConditionBase {
     std::unique_lock<std::mutex> lock(state_mutex_);
     if (state_ != State::kUninitialized && state_ != State::kFinished) {
       pthread_setname_np(thread_, std::string(name).c_str());
-#if XE_PLATFORM_ANDROID
-      SetAndroidPreApi26Name(name);
-#endif
     }
   }
-
-#if XE_PLATFORM_ANDROID
-  void SetAndroidPreApi26Name(const std::string_view name) {
-    if (android_pthread_getname_np_) {
-      return;
-    }
-    std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
-    xe::string_util::copy_truncating(android_pre_api_26_name_, name,
-                                     xe::countof(android_pre_api_26_name_));
-  }
-#endif
 
   uint32_t system_id() const { return static_cast<uint32_t>(thread_); }
 
   uint64_t affinity_mask() const {
     WaitStarted();
     cpu_set_t cpu_set;
-#if XE_PLATFORM_ANDROID
-    if (sched_getaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t),
-                          &cpu_set) != 0) {
-      assert_always();
-    }
-#else
     if (pthread_getaffinity_np(thread_, sizeof(cpu_set_t), &cpu_set) != 0) {
       assert_always();
     }
-#endif
     uint64_t result = 0;
     auto cpu_count = std::min(CPU_SETSIZE, 64);
     for (auto i = 0u; i < cpu_count; i++) {
@@ -1185,16 +1068,9 @@ class PosixCondition<Thread> final : public PosixConditionBase {
         CPU_SET(i, &cpu_set);
       }
     }
-#if XE_PLATFORM_ANDROID
-    if (sched_setaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t),
-                          &cpu_set) != 0) {
-      assert_always();
-    }
-#else
     if (pthread_setaffinity_np(thread_, sizeof(cpu_set_t), &cpu_set) != 0) {
       assert_always();
     }
-#endif
   }
 
   int priority() const {
@@ -1255,13 +1131,8 @@ class PosixCondition<Thread> final : public PosixConditionBase {
     callback_pending_ = true;
     sigval value{};
     value.sival_ptr = this;
-#if XE_PLATFORM_ANDROID
-    sigqueue(pthread_gettid_np(thread_),
-             GetSystemSignal(SignalType::kThreadUserCallback), value);
-#else
     pthread_sigqueue(thread_, GetSystemSignal(SignalType::kThreadUserCallback),
                      value);
-#endif
   }
 
   void CallUserCallback() {
@@ -1583,12 +1454,6 @@ class PosixCondition<Thread> final : public PosixConditionBase {
   mutable std::condition_variable state_signal_;
   std::function<void()> user_callback_;
   std::atomic<bool> callback_pending_ = false;
-#if XE_PLATFORM_ANDROID
-  // Name accessible via name() on Android before API 26 which added
-  // pthread_getname_np.
-  mutable std::mutex android_pre_api_26_name_mutex_;
-  char android_pre_api_26_name_[16];
-#endif
 };
 
 class PosixWaitHandle {
@@ -1982,18 +1847,8 @@ static void LeaveBlockingCall() {
 }
 
 static uintptr_t GetInterruptedPc(void* signal_context) {
-#if XE_PLATFORM_MAC
-  // Not implemented, threads only exit at blocking waits and sleeps.
-  return 0;
-#elif XE_ARCH_AMD64
   return static_cast<uintptr_t>(
       static_cast<ucontext_t*>(signal_context)->uc_mcontext.gregs[REG_RIP]);
-#elif XE_ARCH_ARM64
-  return static_cast<uintptr_t>(
-      static_cast<ucontext_t*>(signal_context)->uc_mcontext.pc);
-#else
-  return 0;
-#endif
 }
 
 // Exits the calling thread if its termination was requested and the signal
@@ -2055,11 +1910,6 @@ void Thread::Exit(int exit_code) {
 
 void set_name(const std::string_view name) {
   pthread_setname_np(pthread_self(), std::string(name).c_str());
-#if XE_PLATFORM_ANDROID
-  if (!android_pthread_getname_np_ && current_thread_) {
-    current_thread_->condition().SetAndroidPreApi26Name(name);
-  }
-#endif
 }
 
 static void signal_handler(int signal, siginfo_t* info, void* context) {

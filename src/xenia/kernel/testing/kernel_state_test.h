@@ -14,11 +14,7 @@
 
 #include "third_party/catch/include/catch.hpp"
 #include "xenia/base/platform.h"
-#if XE_ARCH_AMD64
 #include "xenia/cpu/backend/x64/x64_backend.h"
-#elif XE_ARCH_ARM64
-#include "xenia/cpu/backend/a64/a64_backend.h"
-#endif
 #include "xenia/cpu/export_resolver.h"
 #include "xenia/cpu/processor.h"
 #include "xenia/kernel/kernel_state.h"
@@ -35,11 +31,7 @@ class KernelStateTest {
   KernelStateTest() : processor_(&memory_, &export_resolver_) {
     REQUIRE(memory_.Initialize());
     std::unique_ptr<cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
     backend = std::make_unique<cpu::backend::x64::X64Backend>();
-#elif XE_ARCH_ARM64
-    backend = std::make_unique<cpu::backend::a64::A64Backend>();
-#endif
     REQUIRE(backend != nullptr);
     REQUIRE(processor_.Setup(std::move(backend)));
     kernel_state_.reset(new KernelState(&memory_, &processor_, &file_system_));

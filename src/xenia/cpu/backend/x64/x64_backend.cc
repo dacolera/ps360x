@@ -177,21 +177,12 @@ class X64HelperEmitter : public X64Emitter {
   void EmitLoadNonvolatileRegs();
 };
 
-#if XE_PLATFORM_WIN32
-static constexpr unsigned char guest_trampoline_template[] = {
-    0x48, 0xBA, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x49,
-    0xB8, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x48, 0xB9,
-    0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x48, 0xB8, 0x99,
-    0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0xFF, 0xE0};
-
-#else
 // sysv x64 abi, exact same offsets for args
 static constexpr unsigned char guest_trampoline_template[] = {
     0x48, 0xBF, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x48,
     0xBE, 0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x48, 0xB9,
     0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0x48, 0xB8, 0x99,
     0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x00, 0xFF, 0xE0};
-#endif
 static constexpr uint32_t guest_trampoline_template_offset_arg1 = 2,
                           guest_trampoline_template_offset_arg2 = 0xC,
                           guest_trampoline_template_offset_rcx = 0x16,
@@ -738,45 +729,6 @@ void* X64HelperEmitter::EmitCurrentForOffsets(const _code_offsets& code_offsets,
   return fn;
 }
 HostToGuestThunk X64HelperEmitter::EmitHostToGuestThunk() {
-#ifdef XE_PLATFORM_WIN32
-  // rcx = target
-  // rdx = arg0 (context)
-  // r8 = arg1 (guest return address)
-
-  _code_offsets code_offsets = {};
-
-  constexpr size_t stack_size = StackLayout::THUNK_STACK_SIZE;
-
-  code_offsets.prolog = getSize();
-
-  // rsp + 0 = return address
-  mov(qword[rsp + 8 * 3], r8);
-  mov(qword[rsp + 8 * 2], rdx);
-  mov(qword[rsp + 8 * 1], rcx);
-  sub(rsp, stack_size);
-
-  code_offsets.prolog_stack_alloc = getSize();
-  code_offsets.body = getSize();
-
-  // Save nonvolatile registers.
-  EmitSaveNonvolatileRegs();
-
-  mov(rax, rcx);
-  mov(rsi, rdx);                                                    // context
-  mov(rdi, ptr[rdx + offsetof(ppc::PPCContext, virtual_membase)]);  // membase
-  mov(rcx, r8);  // return address
-  call(rax);
-  vzeroupper();
-  EmitLoadNonvolatileRegs();
-
-  code_offsets.epilog = getSize();
-
-  add(rsp, stack_size);
-  mov(rcx, qword[rsp + 8 * 1]);
-  mov(rdx, qword[rsp + 8 * 2]);
-  mov(r8, qword[rsp + 8 * 3]);
-  ret();
-#else
   // System-V ABI args:
   // rdi = target
   // rsi = arg0 (context)
@@ -818,7 +770,6 @@ HostToGuestThunk X64HelperEmitter::EmitHostToGuestThunk() {
 
   add(rsp, stack_size);
   ret();
-#endif
 
   code_offsets.tail = getSize();
 
@@ -838,42 +789,6 @@ HostToGuestThunk X64HelperEmitter::EmitHostToGuestThunk() {
 }
 
 GuestToHostThunk X64HelperEmitter::EmitGuestToHostThunk() {
-#if XE_PLATFORM_WIN32
-  // rcx = target function
-  // rdx = arg0
-  // r8  = arg1
-  // r9  = arg2
-
-  _code_offsets code_offsets = {};
-
-  constexpr size_t stack_size = StackLayout::THUNK_STACK_SIZE;
-
-  code_offsets.prolog = getSize();
-
-  // rsp + 0 = return address
-  sub(rsp, stack_size);
-
-  code_offsets.prolog_stack_alloc = getSize();
-  code_offsets.body = getSize();
-  // chrispy: added this for proper vmsum impl, avx2 bitshifts
-  vzeroupper();
-  // Save off volatile registers.
-  EmitSaveVolatileRegs();
-
-  mov(rax, rcx);              // function
-  mov(rcx, GetContextReg());  // context
-  call(rax);
-
-  EmitLoadVolatileRegs();
-  // Host callbacks may change MXCSR. Restore the guest scalar rounding mode
-  // so later guest FP ops observe the correct PPC rounding state.
-  vldmxcsr(GetBackendCtxPtr(offsetof(X64BackendContext, mxcsr_fpu)));
-
-  code_offsets.epilog = getSize();
-
-  add(rsp, stack_size);
-  ret();
-#else
   // This function is being called using the Microsoft ABI from CallNative
   // rcx = target function
   // rdx = arg0
@@ -924,7 +839,6 @@ GuestToHostThunk X64HelperEmitter::EmitGuestToHostThunk() {
 
   add(rsp, stack_size);
   ret();
-#endif
 
   code_offsets.tail = getSize();
 
@@ -947,37 +861,6 @@ GuestToHostThunk X64HelperEmitter::EmitGuestToHostThunk() {
 uint64_t ResolveFunction(void* raw_context, uint64_t target_address);
 
 ResolveFunctionThunk X64HelperEmitter::EmitResolveFunctionThunk() {
-#if XE_PLATFORM_WIN32
-  // ebx = target PPC address
-  // rcx = context
-
-  _code_offsets code_offsets = {};
-
-  constexpr size_t stack_size = StackLayout::THUNK_STACK_SIZE;
-
-  code_offsets.prolog = getSize();
-
-  // rsp + 0 = return address
-  sub(rsp, stack_size);
-
-  code_offsets.prolog_stack_alloc = getSize();
-  code_offsets.body = getSize();
-
-  // Save volatile registers
-  EmitSaveVolatileRegs();
-
-  mov(rcx, rsi);  // context
-  mov(rdx, rbx);
-  mov(rax, reinterpret_cast<uint64_t>(&ResolveFunction));
-  call(rax);
-
-  EmitLoadVolatileRegs();
-
-  code_offsets.epilog = getSize();
-
-  add(rsp, stack_size);
-  jmp(rax);
-#else
   // Function is called with the following params:
   // ebx = target PPC address
   // rsi = context
@@ -1016,7 +899,6 @@ ResolveFunctionThunk X64HelperEmitter::EmitResolveFunctionThunk() {
 
   add(rsp, stack_size);
   jmp(rax);
-#endif
 
   code_offsets.tail = getSize();
 
@@ -1655,20 +1537,11 @@ ReservedStoreThunk X64HelperEmitter::EmitReservedStoreThunk(void* helper) {
   _code_offsets code_offsets = {};
   code_offsets.prolog = getSize();
 
-#if XE_PLATFORM_WIN32
-  // ecx = guest addr, rdx = context, r8 = value, r9 = host addr
-  // rsi is nonvolatile here and the helper leaves r10 alone
-  mov(r10, GetContextReg());
-  mov(GetContextReg(), rdx);
-  call(helper);
-  mov(GetContextReg(), r10);
-#else
   // edi = guest addr, rsi = context, rdx = value, rcx = host addr
   mov(r9, rcx);
   mov(r8, rdx);
   mov(ecx, edi);
   call(helper);
-#endif
   setz(al);
   movzx(eax, al);
   ret();
@@ -1805,56 +1678,21 @@ void X64HelperEmitter::EmitLoadVolatileRegs() {
 void X64HelperEmitter::EmitSaveNonvolatileRegs() {
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[0])], rbx);
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[1])], rbp);
-#if XE_PLATFORM_WIN32
-  mov(qword[rsp + offsetof(StackLayout::Thunk, r[2])], rcx);
-  mov(qword[rsp + offsetof(StackLayout::Thunk, r[3])], rsi);
-  mov(qword[rsp + offsetof(StackLayout::Thunk, r[4])], rdi);
-#endif
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[5])], r12);
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[6])], r13);
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[7])], r14);
   mov(qword[rsp + offsetof(StackLayout::Thunk, r[8])], r15);
 
   // SysV does not have nonvolatile XMM registers.
-#if XE_PLATFORM_WIN32
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[0])], xmm6);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[1])], xmm7);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[2])], xmm8);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[3])], xmm9);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[4])], xmm10);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[5])], xmm11);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[6])], xmm12);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[7])], xmm13);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[8])], xmm14);
-  vmovups(qword[rsp + offsetof(StackLayout::Thunk, xmm[9])], xmm15);
-#endif
 }
 
 void X64HelperEmitter::EmitLoadNonvolatileRegs() {
   mov(rbx, qword[rsp + offsetof(StackLayout::Thunk, r[0])]);
   mov(rbp, qword[rsp + offsetof(StackLayout::Thunk, r[1])]);
-#if XE_PLATFORM_WIN32
-  mov(rcx, qword[rsp + offsetof(StackLayout::Thunk, r[2])]);
-  mov(rsi, qword[rsp + offsetof(StackLayout::Thunk, r[3])]);
-  mov(rdi, qword[rsp + offsetof(StackLayout::Thunk, r[4])]);
-#endif
   mov(r12, qword[rsp + offsetof(StackLayout::Thunk, r[5])]);
   mov(r13, qword[rsp + offsetof(StackLayout::Thunk, r[6])]);
   mov(r14, qword[rsp + offsetof(StackLayout::Thunk, r[7])]);
   mov(r15, qword[rsp + offsetof(StackLayout::Thunk, r[8])]);
-
-#if XE_PLATFORM_WIN32
-  vmovups(xmm6, qword[rsp + offsetof(StackLayout::Thunk, xmm[0])]);
-  vmovups(xmm7, qword[rsp + offsetof(StackLayout::Thunk, xmm[1])]);
-  vmovups(xmm8, qword[rsp + offsetof(StackLayout::Thunk, xmm[2])]);
-  vmovups(xmm9, qword[rsp + offsetof(StackLayout::Thunk, xmm[3])]);
-  vmovups(xmm10, qword[rsp + offsetof(StackLayout::Thunk, xmm[4])]);
-  vmovups(xmm11, qword[rsp + offsetof(StackLayout::Thunk, xmm[5])]);
-  vmovups(xmm12, qword[rsp + offsetof(StackLayout::Thunk, xmm[6])]);
-  vmovups(xmm13, qword[rsp + offsetof(StackLayout::Thunk, xmm[7])]);
-  vmovups(xmm14, qword[rsp + offsetof(StackLayout::Thunk, xmm[8])]);
-  vmovups(xmm15, qword[rsp + offsetof(StackLayout::Thunk, xmm[9])]);
-#endif
 }
 void X64Backend::InitializeBackendContext(void* ctx) {
   X64BackendContext* bctx = BackendContextForGuestContext(ctx);

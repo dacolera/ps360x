@@ -16,8 +16,6 @@
 
 #if XE_PLATFORM_LINUX
 #include <dlfcn.h>
-#elif XE_PLATFORM_WIN32
-#include "xenia/base/platform_win.h"
 #endif
 
 namespace xe {
@@ -38,15 +36,6 @@ bool SpirvToolsContext::Initialize(unsigned int spirv_version) {
   if (!library_) {
     XELOGE(
         "SPIRV-Tools: Failed to load $VULKAN_SDK/bin/libSPIRV-Tools-shared.so");
-    Shutdown();
-    return false;
-  }
-#elif XE_PLATFORM_WIN32
-  library_ = LoadLibraryW(
-      (vulkan_sdk_path / "Bin/SPIRV-Tools-shared.dll").wstring().c_str());
-  if (!library_) {
-    XELOGE(
-        "SPIRV-Tools: Failed to load %VULKAN_SDK%/Bin/SPIRV-Tools-shared.dll");
     Shutdown();
     return false;
   }
@@ -88,8 +77,6 @@ void SpirvToolsContext::Shutdown() {
   if (library_) {
 #if XE_PLATFORM_LINUX
     dlclose(library_);
-#elif XE_PLATFORM_WIN32
-    FreeLibrary(library_);
 #endif
     library_ = nullptr;
   }

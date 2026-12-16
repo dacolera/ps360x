@@ -9,7 +9,7 @@
 
 #include "xenia/base/assert.h"
 
-#if !defined(NDEBUG) && !XE_PLATFORM_WIN32
+#if !defined(NDEBUG)
 
 #include <atomic>
 #include <csignal>
@@ -115,4 +115,4 @@ void AssertFailed(const char* expression, const char* file, int line) {
 
 }  // namespace xe
 
-#endif  // !defined(NDEBUG) && !XE_PLATFORM_WIN32
+#endif

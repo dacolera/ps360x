@@ -8,9 +8,7 @@
  */
 
 #include "xenia/base/mutex.h"
-#if XE_PLATFORM_WIN32 == 1
-#include "xenia/base/platform_win.h"
-#elif XE_PLATFORM_LINUX == 1
+#if XE_PLATFORM_LINUX == 1
 #include <linux/futex.h>
 #include <pthread.h>
 #include <sys/syscall.h>
@@ -18,73 +16,7 @@
 #endif
 
 namespace xe {
-#if XE_PLATFORM_WIN32 == 1 && XE_ENABLE_FAST_WIN32_MUTEX == 1
-
-// xe_global_mutex: recursive mutex via SRWLOCK
-void xe_global_mutex::lock() {
-  DWORD self = GetCurrentThreadId();
-  if (owner_thread_ == self) {
-    ++recursion_count_;
-    return;
-  }
-  AcquireSRWLockExclusive(&srwlock_);
-  owner_thread_ = self;
-  recursion_count_ = 1;
-}
-
-void xe_global_mutex::unlock() {
-  if (--recursion_count_ == 0) {
-    owner_thread_ = 0;
-    ReleaseSRWLockExclusive(&srwlock_);
-  }
-}
-
-bool xe_global_mutex::try_lock_uncontended() {
-  // Any bit set means the lock is owned or threads are queued waiting for it.
-  if (ReadPointerAcquire(&srwlock_.Ptr) != nullptr) {
-    return false;
-  }
-
-  return try_lock();
-}
-
-bool xe_global_mutex::try_lock() {
-  DWORD self = GetCurrentThreadId();
-  if (owner_thread_ == self) {
-    ++recursion_count_;
-    return true;
-  }
-  if (TryAcquireSRWLockExclusive(&srwlock_)) {
-    owner_thread_ = self;
-    recursion_count_ = 1;
-    return true;
-  }
-  return false;
-}
-
-// xe_fast_mutex: non-recursive mutex via SRWLOCK
-void xe_fast_mutex::lock() {
-  DWORD self = GetCurrentThreadId();
-  if (owner_thread_ == self) {
-    assert_always("xe_fast_mutex: recursive lock detected");
-  }
-  AcquireSRWLockExclusive(&srwlock_);
-  owner_thread_ = self;
-}
-
-void xe_fast_mutex::unlock() {
-  owner_thread_ = 0;
-  ReleaseSRWLockExclusive(&srwlock_);
-}
-
-bool xe_fast_mutex::try_lock() {
-  if (TryAcquireSRWLockExclusive(&srwlock_)) {
-    owner_thread_ = GetCurrentThreadId();
-    return true;
-  }
-  return false;
-}
-#elif XE_PLATFORM_LINUX == 1 && XE_ENABLE_FAST_LINUX_MUTEX == 1
+#if XE_PLATFORM_LINUX == 1 && XE_ENABLE_FAST_LINUX_MUTEX == 1
 
 namespace {
 
@@ -132,9 +64,7 @@ void xe_global_mutex::lock_slow() {
 
   // Spin phase
   for (int i = 0; i < XE_LINUX_MUTEX_SPINCOUNT; ++i) {
-#if XE_ARCH_AMD64 == 1
     _mm_pause();
-#endif
     uint32_t expected = 0;
     if (state_.compare_exchange_strong(expected, 1, std::memory_order_acquire,
                                        std::memory_order_relaxed)) {
@@ -216,9 +146,7 @@ void xe_fast_mutex::lock() {
 void xe_fast_mutex::lock_slow() {
   // Spin phase
   for (int i = 0; i < XE_LINUX_MUTEX_SPINCOUNT; ++i) {
-#if XE_ARCH_AMD64 == 1
     _mm_pause();
-#endif
     uint32_t expected = 0;
     if (state_.compare_exchange_strong(expected, 1, std::memory_order_acquire,
                                        std::memory_order_relaxed)) {
@@ -267,11 +195,7 @@ global_mutex_type& global_critical_region::mutex() {
 }
 
 global_unique_lock_type global_critical_region::TryAcquireUncontended() {
-#if XE_PLATFORM_WIN32 == 1 && XE_ENABLE_FAST_WIN32_MUTEX == 1
-  const bool locked = mutex().try_lock_uncontended();
-#else
   const bool locked = mutex().try_lock();
-#endif
   if (!locked) {
     return global_unique_lock_type(mutex(), std::defer_lock);
   }

@@ -16,18 +16,7 @@
 
 // Wrap all these different cpu compiler intrinsics.
 // So no inline assembler here and the compiler will remove the clutter.
-#if XE_COMPILER_MSVC
-#define xe_cpu_cpuid(level, eax, ebx, ecx, edx)              \
-  {                                                          \
-    int __xe_cpuid_registers_[4];                            \
-    __cpuid(__xe_cpuid_registers_, (level));                 \
-    (eax) = static_cast<uint32_t>(__xe_cpuid_registers_[0]); \
-    (ebx) = static_cast<uint32_t>(__xe_cpuid_registers_[1]); \
-    (ecx) = static_cast<uint32_t>(__xe_cpuid_registers_[2]); \
-    (edx) = static_cast<uint32_t>(__xe_cpuid_registers_[3]); \
-  }
-#define xe_cpu_rdtsc() __rdtsc()
-#elif XE_COMPILER_CLANG || XE_COMPILER_GNUC
+#if XE_COMPILER_CLANG || XE_COMPILER_GNUC
 #include <cpuid.h>
 #define xe_cpu_cpuid(level, eax, ebx, ecx, edx) \
   __cpuid((level), (eax), (ebx), (ecx), (edx));

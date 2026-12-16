@@ -22,8 +22,6 @@
 
 #if XE_PLATFORM_LINUX
 #include <dlfcn.h>
-#elif XE_PLATFORM_WIN32
-#include "xenia/base/platform_win.h"
 #endif
 
 DEFINE_bool(
@@ -50,11 +48,7 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
 
   bool functions_loaded = true;
 #if XE_PLATFORM_LINUX
-#if XE_PLATFORM_ANDROID
-  const char* const loader_library_name = "libvulkan.so";
-#else
   const char* const loader_library_name = "libvulkan.so.1";
-#endif
   // https://developer.download.nvidia.com/mobile/shield/assets/Vulkan/UsingtheVulkanAPI.pdf
   vulkan_instance->loader_ = dlopen(loader_library_name, RTLD_NOW | RTLD_LOCAL);
   if (!vulkan_instance->loader_) {
@@ -65,15 +59,6 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
   functions_loaded &=                                                    \
       (ifn.name = PFN_##name(dlsym(vulkan_instance->loader_, #name))) != \
       nullptr;
-#elif XE_PLATFORM_WIN32
-  vulkan_instance->loader_ = LoadLibraryW(L"vulkan-1.dll");
-  if (!vulkan_instance->loader_) {
-    XELOGE("Failed to load vulkan-1.dll");
-    return nullptr;
-  }
-#define XE_VULKAN_LOAD_LOADER_FUNCTION(name)                 \
-  functions_loaded &= (ifn.name = PFN_##name(GetProcAddress( \
-                           vulkan_instance->loader_, #name))) != nullptr;
 #else
 #error No Vulkan loader library loading provided for the target platform.
 #endif
@@ -149,18 +134,6 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
     requested_extensions.emplace(
         "VK_KHR_xcb_surface",
         &vulkan_instance->extensions_.ext_KHR_xcb_surface);
-#endif
-#ifdef VK_USE_PLATFORM_ANDROID_KHR
-    // #9.
-    requested_extensions.emplace(
-        "VK_KHR_android_surface",
-        &vulkan_instance->extensions_.ext_KHR_android_surface);
-#endif
-#ifdef VK_USE_PLATFORM_WIN32_KHR
-    // #10.
-    requested_extensions.emplace(
-        "VK_KHR_win32_surface",
-        &vulkan_instance->extensions_.ext_KHR_win32_surface);
 #endif
   }
 
@@ -435,16 +408,6 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
 #include "xenia/ui/vulkan/functions/instance_khr_xcb_surface.inc"
   }
 #endif
-#ifdef VK_USE_PLATFORM_ANDROID_KHR
-  if (vulkan_instance->extensions_.ext_KHR_android_surface) {
-#include "xenia/ui/vulkan/functions/instance_khr_android_surface.inc"
-  }
-#endif
-#ifdef VK_USE_PLATFORM_WIN32_KHR
-  if (vulkan_instance->extensions_.ext_KHR_win32_surface) {
-#include "xenia/ui/vulkan/functions/instance_khr_win32_surface.inc"
-  }
-#endif
   if (vulkan_instance->extensions_.ext_KHR_surface) {
 #include "xenia/ui/vulkan/functions/instance_khr_surface.inc"
   }
@@ -547,10 +510,6 @@ VulkanInstance::~VulkanInstance() {
 #if XE_PLATFORM_LINUX
   if (loader_) {
     dlclose(loader_);
-  }
-#elif XE_PLATFORM_WIN32
-  if (loader_) {
-    FreeLibrary(loader_);
   }
 #endif
 }

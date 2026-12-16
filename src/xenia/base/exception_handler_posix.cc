@@ -40,7 +40,6 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
 
   HostThreadContext thread_context;
 
-#if XE_ARCH_AMD64
   thread_context.rip = uint64_t(mcontext.gregs[REG_RIP]);
   thread_context.eflags = uint32_t(mcontext.gregs[REG_EFL]);
   // The REG_ order may be different than the register indices in the
@@ -63,40 +62,6 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
   thread_context.r15 = uint64_t(mcontext.gregs[REG_R15]);
   std::memcpy(thread_context.xmm_registers, mcontext.fpregs->_xmm,
               sizeof(thread_context.xmm_registers));
-#elif XE_ARCH_ARM64
-  std::memcpy(thread_context.x, mcontext.regs, sizeof(thread_context.x));
-  thread_context.sp = mcontext.sp;
-  thread_context.pc = mcontext.pc;
-  thread_context.pstate = mcontext.pstate;
-  struct fpsimd_context* mcontext_fpsimd = nullptr;
-  struct esr_context* mcontext_esr = nullptr;
-  for (struct _aarch64_ctx* mcontext_extension =
-           reinterpret_cast<struct _aarch64_ctx*>(mcontext.__reserved);
-       mcontext_extension->magic;
-       mcontext_extension = reinterpret_cast<struct _aarch64_ctx*>(
-           reinterpret_cast<uint8_t*>(mcontext_extension) +
-           mcontext_extension->size)) {
-    switch (mcontext_extension->magic) {
-      case FPSIMD_MAGIC:
-        mcontext_fpsimd =
-            reinterpret_cast<struct fpsimd_context*>(mcontext_extension);
-        break;
-      case ESR_MAGIC:
-        mcontext_esr =
-            reinterpret_cast<struct esr_context*>(mcontext_extension);
-        break;
-      default:
-        break;
-    }
-  }
-  assert_not_null(mcontext_fpsimd);
-  if (mcontext_fpsimd) {
-    thread_context.fpsr = mcontext_fpsimd->fpsr;
-    thread_context.fpcr = mcontext_fpsimd->fpcr;
-    std::memcpy(thread_context.v, mcontext_fpsimd->vregs,
-                sizeof(thread_context.v));
-  }
-#endif  // XE_ARCH
 
   Exception ex;
   switch (signal_number) {
@@ -105,52 +70,12 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
       break;
     case SIGSEGV: {
       Exception::AccessViolationOperation access_violation_operation;
-#if XE_ARCH_AMD64
       // x86_pf_error_code::X86_PF_WRITE
       constexpr uint64_t kX86PageFaultErrorCodeWrite = UINT64_C(1) << 1;
       access_violation_operation =
           (uint64_t(mcontext.gregs[REG_ERR]) & kX86PageFaultErrorCodeWrite)
               ? Exception::AccessViolationOperation::kWrite
               : Exception::AccessViolationOperation::kRead;
-#elif XE_ARCH_ARM64
-      // For a Data Abort (EC - ESR_EL1 bits 31:26 - 0b100100 from a lower
-      // Exception Level, 0b100101 without a change in the Exception Level),
-      // bit 6 is 0 for reading from a memory location, 1 for writing to a
-      // memory location.
-      if (mcontext_esr && ((mcontext_esr->esr >> 26) & 0b111110) == 0b100100) {
-        access_violation_operation =
-            (mcontext_esr->esr & (UINT64_C(1) << 6))
-                ? Exception::AccessViolationOperation::kWrite
-                : Exception::AccessViolationOperation::kRead;
-      } else {
-        // Determine the memory access direction based on which instruction has
-        // requested it.
-        // esr_context may be unavailable on certain hosts (for instance, on
-        // Android, it was added only in NDK r16 - which is the first NDK
-        // version to support the Android API level 27, while NDK r15 doesn't
-        // have esr_context in its API 26 sigcontext.h).
-        // On AArch64 (unlike on AArch32), the program counter is the address of
-        // the currently executing instruction.
-        bool instruction_is_store;
-        if (IsArm64LoadPrefetchStore(
-                *reinterpret_cast<const uint32_t*>(mcontext.pc),
-                instruction_is_store)) {
-          access_violation_operation =
-              instruction_is_store ? Exception::AccessViolationOperation::kWrite
-                                   : Exception::AccessViolationOperation::kRead;
-        } else {
-          assert_always(
-              "No ESR in the exception thread context, or it's not a Data "
-              "Abort, and the faulting instruction is not a known load, "
-              "prefetch or store instruction");
-          access_violation_operation =
-              Exception::AccessViolationOperation::kUnknown;
-        }
-      }
-#else
-      access_violation_operation =
-          Exception::AccessViolationOperation::kUnknown;
-#endif  // XE_ARCH
       ex.InitializeAccessViolation(
           &thread_context, reinterpret_cast<uint64_t>(signal_info->si_addr),
           access_violation_operation);
@@ -162,7 +87,6 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
   for (size_t i = 0; i < xe::countof(handlers_) && handlers_[i].first; ++i) {
     if (handlers_[i].first(&ex, handlers_[i].second)) {
       // Exception handled.
-#if XE_ARCH_AMD64
       mcontext.gregs[REG_RIP] = greg_t(thread_context.rip);
       mcontext.gregs[REG_EFL] = greg_t(thread_context.eflags);
       uint32_t modified_register_index;
@@ -189,35 +113,6 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
                     &thread_context.xmm_registers[modified_register_index],
                     sizeof(vec128_t));
       }
-#elif XE_ARCH_ARM64
-      uint32_t modified_register_index;
-      uint32_t modified_x_registers_remaining = ex.modified_x_registers();
-      while (xe::bit_scan_forward(modified_x_registers_remaining,
-                                  &modified_register_index)) {
-        modified_x_registers_remaining &=
-            ~(UINT32_C(1) << modified_register_index);
-        mcontext.regs[modified_register_index] =
-            thread_context.x[modified_register_index];
-      }
-      mcontext.sp = thread_context.sp;
-      mcontext.pc = thread_context.pc;
-      mcontext.pstate = thread_context.pstate;
-      if (mcontext_fpsimd) {
-        mcontext_fpsimd->fpsr = thread_context.fpsr;
-        mcontext_fpsimd->fpcr = thread_context.fpcr;
-        uint32_t modified_v_registers_remaining = ex.modified_v_registers();
-        while (xe::bit_scan_forward(modified_v_registers_remaining,
-                                    &modified_register_index)) {
-          modified_v_registers_remaining &=
-              ~(UINT32_C(1) << modified_register_index);
-          std::memcpy(&mcontext_fpsimd->vregs[modified_register_index],
-                      &thread_context.v[modified_register_index],
-                      sizeof(vec128_t));
-          mcontext.regs[modified_register_index] =
-              thread_context.x[modified_register_index];
-        }
-      }
-#endif  // XE_ARCH
       return;
     }
   }

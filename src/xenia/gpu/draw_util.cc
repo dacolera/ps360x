@@ -744,7 +744,6 @@ template <bool clamp_to_surface_pitch>
 static inline void GetScissorTmpl(const RegisterFile& XE_RESTRICT regs,
                                   Scissor& XE_RESTRICT scissor_out,
                                   bool window_offset_in_edram) {
-#if XE_ARCH_AMD64 == 1
   auto pa_sc_window_scissor_tl = regs.Get<reg::PA_SC_WINDOW_SCISSOR_TL>();
   auto pa_sc_window_scissor_br = regs.Get<reg::PA_SC_WINDOW_SCISSOR_BR>();
   auto pa_sc_window_offset = regs.Get<reg::PA_SC_WINDOW_OFFSET>();
@@ -777,17 +776,10 @@ static inline void GetScissorTmpl(const RegisterFile& XE_RESTRICT regs,
   __m128i pa_sc_scissor = _mm_setr_epi32(
       pa_sc_screen_scissor_tl_tl_x, pa_sc_screen_scissor_tl_tl_y,
       pa_sc_screen_scissor_br_br_x, pa_sc_screen_scissor_br_br_y);
-#if XE_PLATFORM_WIN32
-  __m128i xyoffsetadd = _mm_cvtsi64x_si128(
-      static_cast<unsigned long long>(pa_sc_window_offset_window_x_offset) |
-      (static_cast<unsigned long long>(pa_sc_window_offset_window_y_offset)
-       << 32));
-#else
   __m128i xyoffsetadd = _mm_cvtsi64_si128(
       static_cast<unsigned long long>(pa_sc_window_offset_window_x_offset) |
       (static_cast<unsigned long long>(pa_sc_window_offset_window_y_offset)
        << 32));
-#endif
   xyoffsetadd = _mm_unpacklo_epi64(xyoffsetadd, xyoffsetadd);
   // chrispy: put this here to make it clear that the shift by 31 is extracting
   // this field
@@ -835,94 +827,6 @@ static inline void GetScissorTmpl(const RegisterFile& XE_RESTRICT regs,
   final_br = _mm_sub_epi32(final_br, tl_in_high);
   __m128i scissor_res = _mm_blend_epi16(tmp1, final_br, 0b11110000);
   _mm_storeu_si128(reinterpret_cast<__m128i*>(&scissor_out), scissor_res);
-#else
-  auto pa_sc_window_scissor_tl = regs.Get<reg::PA_SC_WINDOW_SCISSOR_TL>();
-  auto pa_sc_window_scissor_br = regs.Get<reg::PA_SC_WINDOW_SCISSOR_BR>();
-  auto pa_sc_window_offset = regs.Get<reg::PA_SC_WINDOW_OFFSET>();
-  auto pa_sc_screen_scissor_tl = regs.Get<reg::PA_SC_SCREEN_SCISSOR_TL>();
-  auto pa_sc_screen_scissor_br = regs.Get<reg::PA_SC_SCREEN_SCISSOR_BR>();
-  uint32_t surface_pitch = 0;
-  if constexpr (clamp_to_surface_pitch) {
-    surface_pitch = regs.Get<reg::RB_SURFACE_INFO>().surface_pitch;
-  }
-  uint32_t pa_sc_window_scissor_tl_tl_x = pa_sc_window_scissor_tl.tl_x,
-           pa_sc_window_scissor_tl_tl_y = pa_sc_window_scissor_tl.tl_y,
-           pa_sc_window_scissor_br_br_x = pa_sc_window_scissor_br.br_x,
-           pa_sc_window_scissor_br_br_y = pa_sc_window_scissor_br.br_y,
-           pa_sc_window_offset_window_x_offset =
-               pa_sc_window_offset.window_x_offset,
-           pa_sc_window_offset_window_y_offset =
-               pa_sc_window_offset.window_y_offset,
-           pa_sc_screen_scissor_tl_tl_x = pa_sc_screen_scissor_tl.tl_x,
-           pa_sc_screen_scissor_tl_tl_y = pa_sc_screen_scissor_tl.tl_y,
-           pa_sc_screen_scissor_br_br_x = pa_sc_screen_scissor_br.br_x,
-           pa_sc_screen_scissor_br_br_y = pa_sc_screen_scissor_br.br_y;
-
-  int32_t tl_x = int32_t(pa_sc_window_scissor_tl_tl_x);
-  int32_t tl_y = int32_t(pa_sc_window_scissor_tl_tl_y);
-
-  int32_t br_x = int32_t(pa_sc_window_scissor_br_br_x);
-  int32_t br_y = int32_t(pa_sc_window_scissor_br_br_y);
-
-  // chrispy: put this here to make it clear that the shift by 31 is extracting
-  // this field
-  XE_MAYBE_UNUSED
-  uint32_t window_offset_disable_reference =
-      pa_sc_window_scissor_tl.window_offset_disable;
-  int32_t window_offset_disable_mask =
-      ~(static_cast<int32_t>(pa_sc_window_scissor_tl.value) >> 31);
-  // if (!pa_sc_window_scissor_tl.window_offset_disable) {
-  int32_t window_x_offset_applied =
-      int32_t(pa_sc_window_offset_window_x_offset & window_offset_disable_mask);
-  int32_t window_y_offset_applied =
-      int32_t(pa_sc_window_offset_window_y_offset & window_offset_disable_mask);
-
-  tl_x += window_x_offset_applied;
-  tl_y += window_y_offset_applied;
-  br_x += window_x_offset_applied;
-  br_y += window_y_offset_applied;
-  //}
-  // Screen scissor is not used by Direct3D 9 (always 0, 0 to 8192, 8192), but
-  // still handled here for completeness.
-
-  tl_x = std::max(tl_x, int32_t(pa_sc_screen_scissor_tl_tl_x));
-  tl_y = std::max(tl_y, int32_t(pa_sc_screen_scissor_tl_tl_y));
-
-  br_x = std::min(br_x, int32_t(pa_sc_screen_scissor_br_br_x));
-  br_y = std::min(br_y, int32_t(pa_sc_screen_scissor_br_br_y));
-  if constexpr (clamp_to_surface_pitch) {
-    // Clamp the horizontal scissor to surface_pitch for safety, in case that's
-    // not done by the guest for some reason (it's not when doing draws without
-    // clipping in Direct3D 9, for instance), to prevent overflow - this is
-    // important for host implementations, both based on target-indepedent
-    // rasterization without render target width at all (pixel shader
-    // interlock-based custom RB implementations) and using conventional render
-    // targets, but padded to EDRAM tiles.
-
-    tl_x = std::min(tl_x, int32_t(surface_pitch));
-    br_x = std::min(br_x, int32_t(surface_pitch));
-  }
-  // Ensure the rectangle is non-negative, by collapsing it into a 0-sized one
-  // (not by reordering the bounds preserving the width / height, which would
-  // reveal samples not meant to be covered, unless TL > BR does that on a real
-  // console, but no evidence of such has ever been seen), and also drop
-  // negative offsets.
-  tl_x = std::max(tl_x, int32_t(0));
-  tl_y = std::max(tl_y, int32_t(0));
-  br_x = std::max(br_x, tl_x);
-  br_y = std::max(br_y, tl_y);
-  if (window_offset_in_edram) {
-    // Move the region back over the vertices at window offset 0.
-    tl_x -= window_x_offset_applied;
-    tl_y -= window_y_offset_applied;
-    br_x -= window_x_offset_applied;
-    br_y -= window_y_offset_applied;
-  }
-  scissor_out.offset[0] = uint32_t(tl_x);
-  scissor_out.offset[1] = uint32_t(tl_y);
-  scissor_out.extent[0] = uint32_t(br_x - tl_x);
-  scissor_out.extent[1] = uint32_t(br_y - tl_y);
-#endif
 }
 
 void GetScissor(const RegisterFile& XE_RESTRICT regs,

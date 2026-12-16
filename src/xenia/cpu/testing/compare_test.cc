@@ -628,11 +628,7 @@ TEST_CASE("BRANCH_ON_COMPARE_SLT_I32", "[compare]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -694,11 +690,7 @@ TEST_CASE("BRANCH_ON_COMPARE_UGT_I32", "[compare]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -762,11 +754,7 @@ TEST_CASE("BRANCH_ON_F32_TRUE", "[compare]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);
@@ -829,11 +817,7 @@ TEST_CASE("BRANCH_ON_F32_FALSE", "[compare]") {
   memory->Initialize();
 
   std::unique_ptr<xe::cpu::backend::Backend> backend;
-#if XE_ARCH_AMD64
   backend.reset(new xe::cpu::backend::x64::X64Backend());
-#elif XE_ARCH_ARM64
-  backend.reset(new xe::cpu::backend::a64::A64Backend());
-#endif
   REQUIRE(backend);
 
   auto processor = std::make_unique<Processor>(memory.get(), nullptr);

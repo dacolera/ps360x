@@ -30,9 +30,7 @@
 
 #include "xenia/base/platform.h"
 
-#if XE_ARCH_AMD64
 #include <xmmintrin.h>
-#endif
 
 namespace xe {
 
@@ -147,12 +145,7 @@ constexpr inline uint32_t bit_count(T v) {
   return static_cast<uint32_t>(std::popcount(v));
 }
 #else
-#if XE_COMPILER_MSVC || XE_COMPILER_INTEL
-inline uint32_t bit_count(uint32_t v) { return __popcnt(v); }
-inline uint32_t bit_count(uint64_t v) {
-  return static_cast<uint32_t>(__popcnt64(v));
-}
-#elif XE_COMPILER_GCC || XE_COMPILER_CLANG
+#if XE_COMPILER_GCC || XE_COMPILER_CLANG
 static_assert(sizeof(unsigned int) == sizeof(uint32_t));
 static_assert(sizeof(unsigned long long) == sizeof(uint64_t));
 inline uint32_t bit_count(uint32_t v) { return __builtin_popcount(v); }
@@ -180,72 +173,6 @@ inline uint32_t bit_count(uint64_t v) {
 // The number of leading zero bits in the value parameter. If value is zero, the
 // return value is the size of the input operand (8, 16, 32, or 64). If the most
 // significant bit of value is one, the return value is zero.
-#if XE_PLATFORM_WIN32
-// TODO(benvanik): runtime magic so these point to an appropriate implementation
-// at runtime based on CPU features
-#if 0
-inline uint8_t lzcnt(uint8_t v) {
-  return static_cast<uint8_t>(__lzcnt16(v) - 8);
-}
-inline uint8_t lzcnt(uint16_t v) { return static_cast<uint8_t>(__lzcnt16(v)); }
-inline uint8_t lzcnt(uint32_t v) { return static_cast<uint8_t>(__lzcnt(v)); }
-inline uint8_t lzcnt(uint64_t v) { return static_cast<uint8_t>(__lzcnt64(v)); }
-#else
-inline uint8_t lzcnt(uint8_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanReverse(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) ^ 0x7 : 8);
-}
-inline uint8_t lzcnt(uint16_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanReverse(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) ^ 0xF : 16);
-}
-inline uint8_t lzcnt(uint32_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanReverse(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) ^ 0x1F : 32);
-}
-inline uint8_t lzcnt(uint64_t v) {
-  unsigned long index;
-  unsigned long long mask = v;
-  unsigned char is_nonzero = _BitScanReverse64(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) ^ 0x3F : 64);
-}
-#endif  // LZCNT supported
-
-inline uint8_t tzcnt(uint8_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanForward(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) : 8);
-}
-
-inline uint8_t tzcnt(uint16_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanForward(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) : 16);
-}
-
-inline uint8_t tzcnt(uint32_t v) {
-  unsigned long index;
-  unsigned long mask = v;
-  unsigned char is_nonzero = _BitScanForward(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) : 32);
-}
-
-inline uint8_t tzcnt(uint64_t v) {
-  unsigned long index;
-  unsigned long long mask = v;
-  unsigned char is_nonzero = _BitScanForward64(&index, mask);
-  return static_cast<uint8_t>(is_nonzero ? int8_t(index) : 64);
-}
-
-#else  // XE_PLATFORM_WIN32
 inline uint8_t lzcnt(uint8_t v) {
   return v == 0 ? 8 : static_cast<uint8_t>(__builtin_clz(v) - 24);
 }
@@ -271,7 +198,6 @@ inline uint8_t tzcnt(uint32_t v) {
 inline uint8_t tzcnt(uint64_t v) {
   return v == 0 ? 64 : static_cast<uint8_t>(__builtin_ctzll(v));
 }
-#endif
 inline uint8_t lzcnt(int8_t v) { return lzcnt(static_cast<uint8_t>(v)); }
 inline uint8_t lzcnt(int16_t v) { return lzcnt(static_cast<uint16_t>(v)); }
 inline uint8_t lzcnt(int32_t v) { return lzcnt(static_cast<uint32_t>(v)); }
@@ -285,16 +211,6 @@ inline uint8_t tzcnt(int64_t v) { return tzcnt(static_cast<uint64_t>(v)); }
 // Search the value from least significant bit (LSB) to the most significant bit
 // (MSB) for a set bit (1).
 // Returns false if no bits are set and the output index is invalid.
-#if XE_PLATFORM_WIN32
-inline bool bit_scan_forward(uint32_t v, uint32_t* out_first_set_index) {
-  return _BitScanForward(reinterpret_cast<unsigned long*>(out_first_set_index),
-                         v) != 0;
-}
-inline bool bit_scan_forward(uint64_t v, uint32_t* out_first_set_index) {
-  return _BitScanForward64(
-             reinterpret_cast<unsigned long*>(out_first_set_index), v) != 0;
-}
-#else
 inline bool bit_scan_forward(uint32_t v, uint32_t* out_first_set_index) {
   int i = __builtin_ffs(v);
   *out_first_set_index = i - 1;
@@ -305,7 +221,6 @@ inline bool bit_scan_forward(uint64_t v, uint32_t* out_first_set_index) {
   *out_first_set_index = i - 1;
   return i != 0;
 }
-#endif  // XE_PLATFORM_WIN32
 inline bool bit_scan_forward(int32_t v, uint32_t* out_first_set_index) {
   return bit_scan_forward(static_cast<uint32_t>(v), out_first_set_index);
 }
@@ -341,42 +256,7 @@ inline T rotate_right(T v, uint8_t sh) {
   uint8_t lshl = static_cast<uint8_t>(-static_cast<int8_t>(sh)) & SHIFT_MASK;
   return (v >> rshr) | (v << lshl);
 }
-#if XE_PLATFORM_WIN32
-template <>
-inline uint8_t rotate_left(uint8_t v, uint8_t sh) {
-  return _rotl8(v, sh);
-}
-template <>
-inline uint16_t rotate_left(uint16_t v, uint8_t sh) {
-  return _rotl16(v, sh);
-}
-template <>
-inline uint32_t rotate_left(uint32_t v, uint8_t sh) {
-  return _rotl(v, sh);
-}
-template <>
-inline uint64_t rotate_left(uint64_t v, uint8_t sh) {
-  return _rotl64(v, sh);
-}
-template <>
-inline uint8_t rotate_right(uint8_t v, uint8_t sh) {
-  return _rotr8(v, sh);
-}
-template <>
-inline uint16_t rotate_right(uint16_t v, uint8_t sh) {
-  return _rotr16(v, sh);
-}
-template <>
-inline uint32_t rotate_right(uint32_t v, uint8_t sh) {
-  return _rotr(v, sh);
-}
-template <>
-inline uint64_t rotate_right(uint64_t v, uint8_t sh) {
-  return _rotr64(v, sh);
-}
-#endif  // XE_PLATFORM_WIN32
 
-#if XE_ARCH_AMD64
 // Utilities for SSE values.
 template <int N>
 float m128_f32(const __m128& v) {
@@ -467,36 +347,6 @@ static uint32_t ArchFloatMaskSignbit(ArchFloatMask x) {
 
 constexpr ArchFloatMask floatmask_zero{.0f};
 
-#else
-static float ArchMin(float x, float y) { return std::min<float>(x, y); }
-static float ArchMax(float x, float y) { return std::max<float>(x, y); }
-static float ArchReciprocal(float den) { return 1.0f / den; }
-using ArchFloatMask = unsigned;
-
-XE_FORCEINLINE
-static ArchFloatMask ArchCmpneqFloatMask(float x, float y) {
-  return static_cast<unsigned>(-static_cast<signed>(x != y));
-}
-
-XE_FORCEINLINE
-static ArchFloatMask ArchORFloatMask(ArchFloatMask x, ArchFloatMask y) {
-  return x | y;
-}
-XE_FORCEINLINE
-static ArchFloatMask ArchXORFloatMask(ArchFloatMask x, ArchFloatMask y) {
-  return x ^ y;
-}
-
-XE_FORCEINLINE
-static ArchFloatMask ArchANDFloatMask(ArchFloatMask x, ArchFloatMask y) {
-  return x & y;
-}
-constexpr ArchFloatMask floatmask_zero = 0;
-
-XE_FORCEINLINE
-static uint32_t ArchFloatMaskSignbit(ArchFloatMask x) { return x >> 31; }
-
-#endif
 XE_FORCEINLINE
 static float RefineReciprocal(float initial, float den) {
   float t0 = initial * den;

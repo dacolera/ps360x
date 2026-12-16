@@ -167,11 +167,6 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   if (with_swapchain) {
     // #2.
     XE_UI_VULKAN_STRUCT_EXTENSION(KHR_swapchain)
-#if XE_PLATFORM_WIN32
-    // #256. Windows-only extension to control fullscreen exclusive behavior.
-    // Used to prevent HDR state corruption during fullscreen transitions.
-    XE_UI_VULKAN_STRUCT_EXTENSION(EXT_full_screen_exclusive)
-#endif
   }
 
   bool ext_1_2_KHR_sampler_mirror_clamp_to_edge = false;
@@ -432,14 +427,7 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     }
 
     if (with_swapchain) {
-#if XE_PLATFORM_WIN32
-      queue_family.may_support_presentation =
-          vulkan_instance->extensions().ext_KHR_win32_surface &&
-          ifn.vkGetPhysicalDeviceWin32PresentationSupportKHR(
-              physical_device, queue_family_index);
-#else
       queue_family.may_support_presentation = true;
-#endif
       if (queue_family.may_support_presentation) {
         queue_family.queues.resize(
             std::max(size_t(1), queue_family.queues.size()));

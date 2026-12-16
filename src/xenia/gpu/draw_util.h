@@ -388,7 +388,6 @@ struct GetViewportInfoArgs {
       float PA_CL_VPORT_ZOFFSET;
       uint32_t padding_set_to_0;
     };
-#if XE_ARCH_AMD64 == 1
     struct {
       __m128i first4;   // x_max, y_max, packed_portions,
                         // normalized_depth_control
@@ -399,7 +398,6 @@ struct GetViewportInfoArgs {
       __m128i last4;    // PA_CL_VPORT_XOFFSET, PA_CL_VPORT_YOFFSET,
                         // PA_CL_VPORT_ZOFFSET, padding_set_to_0
     };
-#endif
   };
 
   // everything that follows here does not need to be compared.
@@ -452,32 +450,6 @@ struct GetViewportInfoArgs {
   }
   XE_FORCEINLINE
   bool operator==(const GetViewportInfoArgs& prev) const {
-#if XE_ARCH_AMD64 == 0
-    bool result = true;
-
-    auto accum_eq = [&result](auto x, auto y) { result &= (x == y); };
-
-#define EQC(field) accum_eq(field, prev.field)
-    EQC(x_max);
-    EQC(y_max);
-    EQC(packed_portions);
-    EQC(normalized_depth_control.value);
-    EQC(pa_cl_clip_cntl.value);
-    EQC(pa_cl_vte_cntl.value);
-
-    EQC(pa_su_sc_mode_cntl.value);
-    EQC(pa_su_vtx_cntl.value);
-    EQC(PA_CL_VPORT_XSCALE);
-    EQC(PA_CL_VPORT_YSCALE);
-    EQC(PA_CL_VPORT_ZSCALE);
-    EQC(PA_CL_VPORT_XOFFSET);
-    EQC(PA_CL_VPORT_YOFFSET);
-    EQC(PA_CL_VPORT_ZOFFSET);
-    EQC(pa_sc_window_offset.value);
-
-#undef EQC
-    return result;
-#else
     __m128i mask1 = _mm_cmpeq_epi32(first4, prev.first4);
     __m128i mask2 = _mm_cmpeq_epi32(second4, prev.second4);
 
@@ -490,8 +462,6 @@ struct GetViewportInfoArgs {
     __m128i unified3 = _mm_and_si128(unified2, mask4);
 
     return _mm_movemask_epi8(unified3) == 0xFFFF;
-
-#endif
   }
 };
 

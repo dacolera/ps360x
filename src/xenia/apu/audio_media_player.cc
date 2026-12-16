@@ -15,16 +15,9 @@
 #include "xenia/base/logging.h"
 
 extern "C" {
-#if XE_COMPILER_MSVC
-#pragma warning(push)
-#pragma warning(disable : 4101 4244 5033)
-#endif
 #include "third_party/FFmpeg/libavcodec/avcodec.h"
 #include "third_party/FFmpeg/libavformat/avformat.h"
 #include "third_party/FFmpeg/libavformat/avio.h"
-#if XE_COMPILER_MSVC
-#pragma warning(pop)
-#endif
 }  // extern "C"
 
 DEFINE_bool(enable_xmp, true, "Enables Music Player playback.", "APU");

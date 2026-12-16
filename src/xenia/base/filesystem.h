@@ -152,14 +152,6 @@ std::vector<FileInfo> FindFileWithName(const std::filesystem::path& path,
 
 bool SetAttributes(const std::filesystem::path& path, uint64_t attributes);
 
-#if XE_PLATFORM_ANDROID
-void AndroidInitialize();
-void AndroidShutdown();
-bool IsAndroidContentUri(const std::string_view source);
-int OpenAndroidContentFileDescriptor(const std::string_view uri,
-                                     const char* mode);
-#endif  // XE_PLATFORM_ANDROID
-
 }  // namespace filesystem
 }  // namespace xe
 

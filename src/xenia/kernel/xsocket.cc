@@ -16,13 +16,6 @@
 #include "xenia/kernel/kernel_state.h"
 #include "xenia/kernel/xam/xam_module.h"
 
-#ifdef XE_PLATFORM_WIN32
-// clang-format off
-#include "xenia/base/platform_win.h"
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-// clang-format on
-#else
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/ip.h>
@@ -30,7 +23,6 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#endif
 
 namespace xe {
 namespace kernel {
@@ -89,11 +81,7 @@ X_STATUS XSocket::Close() {
     return X_STATUS_SUCCESS;
   }
 
-#if XE_PLATFORM_WIN32
-  int ret = closesocket(native_handle_);
-#else
   int ret = close(native_handle_);
-#endif
 
   if (ret != 0) {
     return X_STATUS_UNSUCCESSFUL;
@@ -165,15 +153,6 @@ X_STATUS XSocket::SetOption(uint32_t level, uint32_t optname, void* optval_ptr,
 }
 
 X_STATUS XSocket::IOControl(uint32_t cmd, uint8_t* arg_ptr) {
-#ifdef XE_PLATFORM_WIN32
-  int ret =
-      ioctlsocket(native_handle_, cmd, reinterpret_cast<u_long*>(arg_ptr));
-  if (ret < 0) {
-    // TODO: Get last error
-    return X_STATUS_UNSUCCESSFUL;
-  }
-  return X_STATUS_SUCCESS;
-#else
   int native_cmd = cmd;
 
   assert_false(!supported_controls.contains(cmd));
@@ -189,7 +168,6 @@ X_STATUS XSocket::IOControl(uint32_t cmd, uint8_t* arg_ptr) {
   }
 
   return X_STATUS_SUCCESS;
-#endif
 }
 
 X_STATUS XSocket::Connect(N_XSOCKADDR* name, int name_len) {
@@ -368,9 +346,6 @@ X_STATUS XSocket::GetSockName(uint8_t* buf, int* buf_len) {
 uint32_t XSocket::GetLastWSAError() const {
   // Todo(Gliniak): Provide error mapping table
   // Xbox error codes might not match with what we receive from OS
-#ifdef XE_PLATFORM_WIN32
-  return WSAGetLastError();
-#endif
   const uint32_t error_no = errno;
   // For now only use switch case. If this will expand to more than 3-4 entries
   // then it will be reasonable to create some form of map.

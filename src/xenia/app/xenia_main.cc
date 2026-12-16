@@ -40,44 +40,20 @@
 
 // Available audio systems:
 #include "xenia/apu/nop/nop_audio_system.h"
-#if !XE_PLATFORM_ANDROID
 #include "xenia/apu/sdl/sdl_audio_system.h"
-#endif  // !XE_PLATFORM_ANDROID
-#if XE_PLATFORM_WIN32
-#include "xenia/apu/xaudio2/xaudio2_audio_system.h"
-#endif  // XE_PLATFORM_WIN32
 
 // Available graphics systems:
 #include "xenia/gpu/null/null_graphics_system.h"
-#if !XE_PLATFORM_MAC
 #include "xenia/gpu/vulkan/vulkan_graphics_system.h"
-#endif
-#if XE_PLATFORM_WIN32
-#include "xenia/gpu/d3d12/d3d12_graphics_system.h"
-#endif  // XE_PLATFORM_WIN32
 
 // Available input drivers:
 #if XE_PLATFORM_LINUX
 #include "xenia/hid/keyboard/keyboard_hid.h"
 #endif  // XE_PLATFORM_LINUX
 #include "xenia/hid/nop/nop_hid.h"
-#if !XE_PLATFORM_ANDROID
 #include "xenia/hid/sdl/sdl_hid.h"
-#endif  // !XE_PLATFORM_ANDROID
-#if XE_PLATFORM_WIN32
-#include "xenia/hid/keyboard/keyboard_hid.h"
-#include "xenia/hid/xinput/xinput_hid.h"
-#endif  // XE_PLATFORM_WIN32
 
-#if XE_PLATFORM_WIN32
-#include "xenia/base/main_win.h"
-#endif  // XE_PLATFORM_WIN32
-
-#if XE_PLATFORM_WIN32
-#define APU_OPTIONS "[any, nop, sdl, xaudio2]"
-#define GPU_OPTIONS "[any, d3d12, vulkan, null]"
-#define HID_OPTIONS "[any, nop, sdl, keyboard, xinput]"
-#elif XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX
 #define APU_OPTIONS "[any, nop, sdl]"
 #define GPU_OPTIONS "[any, vulkan, null]"
 #define HID_OPTIONS "[any, nop, sdl, keyboard]"
@@ -127,15 +103,9 @@ DECLARE_bool(force_mount_devkit);
 DEFINE_transient_path(target, "",
                       "Specifies the target .xex or .iso to execute.",
                       "General");
-#ifndef XE_PLATFORM_WIN32
 DEFINE_transient_bool(portable, false,
                       "Specifies if Xenia should run in portable mode.",
                       "General");
-#else
-DEFINE_transient_bool(portable, true,
-                      "Specifies if Xenia should run in portable mode.",
-                      "General");
-#endif
 
 DECLARE_bool(debug);
 
@@ -326,12 +296,7 @@ EmulatorApp::~EmulatorApp() {
 std::unique_ptr<apu::AudioSystem> EmulatorApp::CreateAudioSystem(
     cpu::Processor* processor) {
   Factory<apu::AudioSystem, cpu::Processor*> factory;
-#if XE_PLATFORM_WIN32
-  factory.Add<apu::xaudio2::XAudio2AudioSystem>("xaudio2");
-#endif  // XE_PLATFORM_WIN32
-#if !XE_PLATFORM_ANDROID
   factory.Add<apu::sdl::SDLAudioSystem>("sdl");
-#endif  // !XE_PLATFORM_ANDROID
   factory.Add<apu::nop::NopAudioSystem>("nop");
   return factory.Create(cvars::apu, processor);
 }
@@ -413,35 +378,19 @@ std::unique_ptr<gpu::GraphicsSystem> EmulatorApp::CreateGraphicsSystem() {
     return std::make_unique<gpu::null::NullGraphicsSystem>();
   }
   Factory<gpu::GraphicsSystem> factory;
-#if XE_PLATFORM_WIN32
-  factory.Add<gpu::d3d12::D3D12GraphicsSystem>("d3d12");
-#endif  // XE_PLATFORM_WIN32
-#if !XE_PLATFORM_MAC
   factory.Add<gpu::vulkan::VulkanGraphicsSystem>("vulkan");
-#endif
   std::unique_ptr<gpu::GraphicsSystem> gpu_implementation =
       factory.Create(gpu_implementation_name);
   if (!gpu_implementation) {
     xe::FatalError(
         "Unable to initialize the graphics subsystem.\n"
         "\n"
-#if XE_PLATFORM_ANDROID
-        "The GPU must support at least Vulkan 1.0 with the 'independentBlend' "
-        "feature.\n"
-        "\n"
-#else
-#if XE_PLATFORM_WIN32
-        "For Direct3D 12, at least Windows 10 is required, and the GPU must be "
-        "compatible with Direct3D 12 feature level 11_0.\n"
-        "\n"
-#endif  // XE_PLATFORM_WIN32
         "For Vulkan, the Vulkan runtime must be installed, and the GPU must "
         "support at least Vulkan 1.0. The Vulkan runtime can be downloaded at "
         "https://vulkan.lunarg.com/sdk/home.\n"
         "\n"
         "Also, ensure that you have the latest driver installed for your GPU.\n"
         "\n"
-#endif  // XE_PLATFORM_ANDROID
         "See https://xenia.jp/faq/ for more information and the system "
         "requirements.");
   }
@@ -456,19 +405,10 @@ std::vector<std::unique_ptr<hid::InputDriver>> EmulatorApp::CreateInputDrivers(
         xe::hid::nop::Create(window, EmulatorWindow::kZOrderHidInput));
   } else {
     Factory<hid::InputDriver, ui::Window*, size_t> factory;
-#if XE_PLATFORM_WIN32
-    factory.Add("xinput", xe::hid::xinput::Create);
-#endif  // XE_PLATFORM_WIN32
-#if !XE_PLATFORM_ANDROID
     factory.Add("sdl", xe::hid::sdl::Create);
-#endif  // !XE_PLATFORM_ANDROID
 #if XE_PLATFORM_LINUX
     factory.Add("keyboard", xe::hid::keyboard::Create);
 #endif
-#if XE_PLATFORM_WIN32
-    // WinKey input driver should always be the last input driver added!
-    factory.Add("keyboard", xe::hid::keyboard::Create);
-#endif  // XE_PLATFORM_WIN32
     for (auto& driver : factory.CreateAll(cvars::hid, window,
                                           EmulatorWindow::kZOrderHidInput)) {
       if (XSUCCEEDED(driver->Setup())) {
@@ -495,11 +435,7 @@ bool EmulatorApp::OnInitialize() {
     if (!cvars::portable &&
         !std::filesystem::exists(storage_root / "portable.txt")) {
       storage_root = xe::filesystem::GetUserFolder();
-#if XE_PLATFORM_ANDROID
-      // TODO(Triang3l): Point to the app's external storage "files" directory.
-#else
       storage_root = storage_root / "Xenia";
-#endif
     }
   }
   storage_root = std::filesystem::absolute(storage_root);
@@ -522,15 +458,7 @@ bool EmulatorApp::OnInitialize() {
   xe::ui::InstallDesktopEntry();
 #endif  // XE_PLATFORM_LINUX
 
-#if XE_PLATFORM_WIN32
-  xe::RequestWin32HighPerformance();
-#endif  // XE_PLATFORM_WIN32
-
-#if XE_ARCH_AMD64 == 1
   amd64::InitFeatureFlags();
-#elif XE_ARCH_ARM64 == 1
-  arm64::InitFeatureFlags();
-#endif
 
   std::filesystem::path content_root = cvars::content_root;
   if (content_root.empty()) {
@@ -559,10 +487,6 @@ bool EmulatorApp::OnInitialize() {
   }
   cache_root = std::filesystem::absolute(cache_root);
   XELOGI("Host cache root: {}", cache_root);
-
-#if XE_PLATFORM_WIN32
-  xe::LogWin32StartupStatus();
-#endif  // XE_PLATFORM_WIN32
 
   if (cvars::discord) {
     discord::DiscordPresence::Initialize();

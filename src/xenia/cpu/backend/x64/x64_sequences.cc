@@ -2625,13 +2625,8 @@ template <typename EmitArgType>
 static void EmitEstimateCall(X64Emitter& e, const EmitArgType& i,
                              void* emulate) {
   Xmm src1 = GetInputRegOrConstant(e, i.src1, e.xmm3);
-#if XE_PLATFORM_WIN32
-  // Windows x64 ABI: __m128 is passed by implicit pointer
-  e.lea(e.GetNativeParam(0), e.StashXmm(0, src1));
-#else
   // Linux/Mac System V ABI: __m128 passed in xmm0, return in xmm0
   e.vmovaps(e.xmm0, src1);
-#endif
   e.CallNativeSafe(emulate);
   e.vmovaps(i.dest, e.xmm0);
 }

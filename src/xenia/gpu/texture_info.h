@@ -17,7 +17,6 @@
 
 namespace xe {
 namespace gpu {
-#if XE_ARCH_AMD64 == 1
 struct GetBaseFormatHelper {
   uint64_t indexer_;
   // chrispy: todo, can encode deltas or a SHIFT+ADD for remapping the input
@@ -88,45 +87,6 @@ inline xenos::TextureFormat GetBaseFormat(xenos::TextureFormat texture_format) {
     return texture_format;
   }
 }
-#else
-inline xenos::TextureFormat GetBaseFormat(xenos::TextureFormat texture_format) {
-  // These formats are used for resampling, aliasing, and gamma control.
-  // 14 entries
-  switch (texture_format) {
-    case xenos::TextureFormat::k_8_A:
-    case xenos::TextureFormat::k_8_B:
-      return xenos::TextureFormat::k_8;
-    case xenos::TextureFormat::k_8_8_8_8_A:
-      return xenos::TextureFormat::k_8_8_8_8;
-    case xenos::TextureFormat::k_16_EXPAND:
-      return xenos::TextureFormat::k_16_FLOAT;
-    case xenos::TextureFormat::k_16_16_EXPAND:
-      return xenos::TextureFormat::k_16_16_FLOAT;
-    case xenos::TextureFormat::k_16_16_16_16_EXPAND:
-      return xenos::TextureFormat::k_16_16_16_16_FLOAT;
-    case xenos::TextureFormat::k_8_8_8_8_AS_16_16_16_16:
-      return xenos::TextureFormat::k_8_8_8_8;
-    case xenos::TextureFormat::k_DXT1_AS_16_16_16_16:
-      return xenos::TextureFormat::k_DXT1;
-    case xenos::TextureFormat::k_DXT2_3_AS_16_16_16_16:
-      return xenos::TextureFormat::k_DXT2_3;
-    case xenos::TextureFormat::k_DXT4_5_AS_16_16_16_16:
-      return xenos::TextureFormat::k_DXT4_5;
-    case xenos::TextureFormat::k_2_10_10_10_AS_16_16_16_16:
-      return xenos::TextureFormat::k_2_10_10_10;
-    case xenos::TextureFormat::k_10_11_11_AS_16_16_16_16:
-      return xenos::TextureFormat::k_10_11_11;
-    case xenos::TextureFormat::k_11_11_10_AS_16_16_16_16:
-      return xenos::TextureFormat::k_11_11_10;
-    case xenos::TextureFormat::k_8_8_8_8_GAMMA_EDRAM:
-      return xenos::TextureFormat::k_8_8_8_8;
-    default:
-      break;
-  }
-
-  return texture_format;
-}
-#endif
 inline size_t GetTexelSize(xenos::TextureFormat format) {
   switch (format) {
     case xenos::TextureFormat::k_1_5_5_5:

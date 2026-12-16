@@ -21,24 +21,9 @@
 #define VK_ENABLE_BETA_EXTENSIONS
 #endif
 
-#if XE_PLATFORM_ANDROID
-#ifndef VK_USE_PLATFORM_ANDROID_KHR
-#define VK_USE_PLATFORM_ANDROID_KHR
-#endif
-#endif
-
 #if XE_PLATFORM_GNU_LINUX
 #ifndef VK_USE_PLATFORM_XCB_KHR
 #define VK_USE_PLATFORM_XCB_KHR
-#endif
-#endif
-
-#if XE_PLATFORM_WIN32
-// Must be included before including vulkan.h with VK_USE_PLATFORM_WIN32_KHR
-// because it includes Windows.h too.
-#include "xenia/base/platform_win.h"
-#ifndef VK_USE_PLATFORM_WIN32_KHR
-#define VK_USE_PLATFORM_WIN32_KHR
 #endif
 #endif
 

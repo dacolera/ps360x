@@ -48,11 +48,6 @@ Dst Reinterpret(const Src& XE_RESTRICT_VAR src) {
   return dst;
 }
 
-#if XE_PLATFORM_ANDROID
-void AndroidInitialize();
-void AndroidShutdown();
-#endif
-
 // Returns the native page size of the system, in bytes.
 // This should be ~4KiB.
 size_t page_size();
@@ -117,36 +112,22 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out);
 // The memory must be freed with AlignedFree.
 template <typename T>
 inline T* AlignedAlloc(size_t alignment) {
-#if XE_COMPILER_MSVC
-  return reinterpret_cast<T*>(_aligned_malloc(sizeof(T), alignment));
-#else
   void* ptr = nullptr;
   if (posix_memalign(&ptr, alignment, sizeof(T))) {
     return nullptr;
   }
   return reinterpret_cast<T*>(ptr);
-#endif  // XE_COMPILER_MSVC
 }
 
 // Frees memory previously allocated with AlignedAlloc.
 template <typename T>
 void AlignedFree(T* ptr) {
-#if XE_COMPILER_MSVC
-  _aligned_free(ptr);
-#else
   free(ptr);
-#endif  // XE_COMPILER_MSVC
 }
 
-#if XE_PLATFORM_WIN32
-// HANDLE.
-typedef void* FileMappingHandle;
-constexpr FileMappingHandle kFileMappingHandleInvalid = nullptr;
-#else
 // File descriptor.
 typedef int FileMappingHandle;
 constexpr FileMappingHandle kFileMappingHandleInvalid = -1;
-#endif
 
 FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path,
                                           size_t length, PageAccess access,
@@ -603,30 +584,6 @@ static void PrefetchL2(const void* addr) { __builtin_prefetch(addr, 0, 2); }
 XE_FORCEINLINE
 
 static void PrefetchL1(const void* addr) { __builtin_prefetch(addr, 0, 3); }
-#elif XE_ARCH_AMD64 == 1 && XE_COMPILER_MSVC == 1
-XE_FORCEINLINE
-static void PrefetchW(const void* addr) { _m_prefetchw(addr); }
-
-XE_FORCEINLINE
-static void PrefetchNTA(const void* addr) {
-  _mm_prefetch((const char*)addr, _MM_HINT_NTA);
-}
-XE_FORCEINLINE
-
-static void PrefetchL3(const void* addr) {
-  _mm_prefetch((const char*)addr, _MM_HINT_T2);
-}
-XE_FORCEINLINE
-
-static void PrefetchL2(const void* addr) {
-  _mm_prefetch((const char*)addr, _MM_HINT_T1);
-}
-XE_FORCEINLINE
-
-static void PrefetchL1(const void* addr) {
-  _mm_prefetch((const char*)addr, _MM_HINT_T0);
-}
-
 #else
 XE_FORCEINLINE
 static void PrefetchW(const void* addr) {}
@@ -700,15 +657,9 @@ XE_MAYBE_UNUSED void Prefetch<PrefetchTag::Level1>(const void* addr) {
 
 */
 
-#if XE_COMPILER_MSVC == 1 && XE_COMPILER_CLANG_CL == 0
-#define XE_MSVC_REORDER_BARRIER _ReadWriteBarrier
-
-#else
 // if the compiler actually has pipelining for instructions we dont need a
 // barrier
 #define XE_MSVC_REORDER_BARRIER() static_cast<void>(0)
-#endif
-#if XE_ARCH_AMD64 == 1
 union alignas(XE_HOST_CACHE_LINE_SIZE) CacheLine {
   struct {
     __m256 low32;
@@ -770,75 +721,15 @@ static void ReadFence() { _mm_lfence(); }
 XE_FORCEINLINE
 static void ReadWriteFence() { _mm_mfence(); }
 
-#else
-union alignas(XE_HOST_CACHE_LINE_SIZE) CacheLine {
-  uint8_t bvals[XE_HOST_CACHE_LINE_SIZE];
-};
-XE_FORCEINLINE
-static void WriteLineNT(CacheLine* destination, const CacheLine* source) {
-  memcpy(destination, source, XE_HOST_CACHE_LINE_SIZE);
-}
-
-XE_FORCEINLINE
-static void ReadLineNT(CacheLine* destination, const CacheLine* source) {
-  memcpy(destination, source, XE_HOST_CACHE_LINE_SIZE);
-}
-XE_FORCEINLINE
-static void WriteLine(CacheLine* destination, const CacheLine* source) {
-  memcpy(destination, source, XE_HOST_CACHE_LINE_SIZE);
-}
-XE_FORCEINLINE
-static void ReadLine(CacheLine* destination, const CacheLine* source) {
-  memcpy(destination, source, XE_HOST_CACHE_LINE_SIZE);
-}
-
-XE_FORCEINLINE
-static void WriteFence() {}
-XE_FORCEINLINE
-static void ReadFence() {}
-XE_FORCEINLINE
-static void ReadWriteFence() {}
-#endif
 }  // namespace swcache
 
 template <unsigned Size>
 static void smallcpy_const(void* destination, const void* source) {
-#if XE_ARCH_AMD64 == 1 && XE_COMPILER_MSVC == 1
-  if constexpr ((Size & 7) == 0) {
-    __movsq((unsigned long long*)destination, (const unsigned long long*)source,
-            Size / 8);
-  } else if constexpr ((Size & 3) == 0) {
-    __movsd((unsigned long*)destination, (const unsigned long*)source,
-            Size / 4);
-    // dont even bother with movsw, i think the operand size override prefix
-    // slows it down
-  } else {
-    __movsb((unsigned char*)destination, (const unsigned char*)source, Size);
-  }
-#else
   memcpy(destination, source, Size);
-#endif
 }
 template <unsigned Size>
 static void smallset_const(void* destination, unsigned char fill_value) {
-#if XE_ARCH_AMD64 == 1 && XE_COMPILER_MSVC == 1
-  if constexpr ((Size & 7) == 0) {
-    static unsigned long long fill =
-        static_cast<unsigned long long>(fill_value) * 0x0101010101010101ULL;
-
-    __stosq((unsigned long long*)destination, fill, Size / 8);
-  } else if constexpr ((Size & 3) == 0) {
-    static unsigned long fill =
-        static_cast<unsigned long>(fill_value) * 0x01010101U;
-    __stosd((unsigned long*)destination, fill, Size / 4);
-    // dont even bother with movsw, i think the operand size override prefix
-    // slows it down
-  } else {
-    __stosb((unsigned char*)destination, fill_value, Size);
-  }
-#else
   memset(destination, fill_value, Size);
-#endif
 }
 
 }  // namespace xe

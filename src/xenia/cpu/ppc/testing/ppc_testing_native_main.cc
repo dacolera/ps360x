@@ -17,10 +17,6 @@
 #include "xenia/base/platform.h"
 #include "xenia/base/string_util.h"
 
-#if XE_COMPILER_MSVC
-#include "xenia/base/platform_win.h"
-#endif  // XE_COMPILER_MSVC
-
 DEFINE_string(test_path, "src/xenia/cpu/ppc/testing/",
               "Directory scanned for test files.");
 DEFINE_string(test_bin_path, "src/xenia/cpu/ppc/testing/bin/",
@@ -420,39 +416,19 @@ bool DiscoverTests(std::wstring& test_path,
   return true;
 }
 
-#if XE_COMPILER_MSVC
-int filter(unsigned int code) {
-  if (code == EXCEPTION_ILLEGAL_INSTRUCTION) {
-    return EXCEPTION_EXECUTE_HANDLER;
-  }
-  return EXCEPTION_CONTINUE_SEARCH;
-}
-#endif  // XE_COMPILER_MSVC
-
 void ProtectedRunTest(TestSuite& test_suite, TestRunner& runner,
                       TestCase& test_case, int& failed_count,
                       int& passed_count) {
-#if XE_COMPILER_MSVC
-  __try {
-#endif  // XE_COMPILER_MSVC
-
-    if (!runner.Setup(test_suite)) {
-      XELOGE("    TEST FAILED SETUP");
-      ++failed_count;
-    }
-    if (runner.Run(test_case)) {
-      ++passed_count;
-    } else {
-      XELOGE("    TEST FAILED");
-      ++failed_count;
-    }
-
-#if XE_COMPILER_MSVC
-  } __except (filter(GetExceptionCode())) {
-    XELOGE("    TEST FAILED (UNSUPPORTED INSTRUCTION)");
+  if (!runner.Setup(test_suite)) {
+    XELOGE("    TEST FAILED SETUP");
     ++failed_count;
   }
-#endif  // XE_COMPILER_MSVC
+  if (runner.Run(test_case)) {
+    ++passed_count;
+  } else {
+    XELOGE("    TEST FAILED");
+    ++failed_count;
+  }
 }
 
 bool RunTests(const std::wstring& test_name) {

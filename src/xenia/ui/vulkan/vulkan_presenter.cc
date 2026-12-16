@@ -18,14 +18,8 @@
 #include "xenia/base/platform.h"
 #include "xenia/ui/vulkan/vulkan_util.h"
 
-#if XE_PLATFORM_ANDROID
-#include "xenia/ui/surface_android.h"
-#endif
 #if XE_PLATFORM_GNU_LINUX
 #include "xenia/ui/surface_gnulinux.h"
-#endif
-#if XE_PLATFORM_WIN32
-#include "xenia/ui/surface_win.h"
 #endif
 
 // Note: If the priorities in the description are changed, update the actual
@@ -203,19 +197,9 @@ Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
     return 0;
   }
   Surface::TypeFlags type_flags = 0;
-#if XE_PLATFORM_ANDROID
-  if (instance_extensions.ext_KHR_android_surface) {
-    type_flags |= Surface::kTypeFlag_AndroidNativeWindow;
-  }
-#endif
 #if XE_PLATFORM_GNU_LINUX
   if (instance_extensions.ext_KHR_xcb_surface) {
     type_flags |= Surface::kTypeFlag_XcbWindow;
-  }
-#endif
-#if XE_PLATFORM_WIN32
-  if (instance_extensions.ext_KHR_win32_surface) {
-    type_flags |= Surface::kTypeFlag_Win32Hwnd;
   }
 #endif
   return type_flags;
@@ -571,21 +555,6 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
     }
     VkResult vulkan_surface_create_result = VK_ERROR_UNKNOWN;
     switch (surface_type) {
-#if XE_PLATFORM_ANDROID
-      case Surface::kTypeIndex_AndroidNativeWindow: {
-        auto& android_native_window_surface =
-            static_cast<const AndroidNativeWindowSurface&>(new_surface);
-        VkAndroidSurfaceCreateInfoKHR surface_create_info;
-        surface_create_info.sType =
-            VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
-        surface_create_info.pNext = nullptr;
-        surface_create_info.flags = 0;
-        surface_create_info.window = android_native_window_surface.window();
-        vulkan_surface_create_result = ifn.vkCreateAndroidSurfaceKHR(
-            instance, &surface_create_info, nullptr,
-            &paint_context_.vulkan_surface);
-      } break;
-#endif
 #if XE_PLATFORM_GNU_LINUX
       case Surface::kTypeIndex_XcbWindow: {
         auto& xcb_window_surface =
@@ -600,22 +569,6 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
         vulkan_surface_create_result =
             ifn.vkCreateXcbSurfaceKHR(instance, &surface_create_info, nullptr,
                                       &paint_context_.vulkan_surface);
-      } break;
-#endif
-#if XE_PLATFORM_WIN32
-      case Surface::kTypeIndex_Win32Hwnd: {
-        auto& win32_hwnd_surface =
-            static_cast<const Win32HwndSurface&>(new_surface);
-        VkWin32SurfaceCreateInfoKHR surface_create_info;
-        surface_create_info.sType =
-            VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
-        surface_create_info.pNext = nullptr;
-        surface_create_info.flags = 0;
-        surface_create_info.hinstance = win32_hwnd_surface.hinstance();
-        surface_create_info.hwnd = win32_hwnd_surface.hwnd();
-        vulkan_surface_create_result =
-            ifn.vkCreateWin32SurfaceKHR(instance, &surface_create_info, nullptr,
-                                        &paint_context_.vulkan_surface);
       } break;
 #endif
       default:
@@ -1036,15 +989,9 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
     // specification violation).
     surface_formats.clear();
   }
-#if XE_PLATFORM_ANDROID
-  // Android uses R8G8B8A8.
-  static constexpr VkFormat kFormat8888Primary = VK_FORMAT_R8G8B8A8_UNORM;
-  static constexpr VkFormat kFormat8888Secondary = VK_FORMAT_B8G8R8A8_UNORM;
-#else
   // GNU/Linux X11 and Windows DWM use B8G8R8A8.
   static constexpr VkFormat kFormat8888Primary = VK_FORMAT_B8G8R8A8_UNORM;
   static constexpr VkFormat kFormat8888Secondary = VK_FORMAT_R8G8B8A8_UNORM;
-#endif
   VkSurfaceFormatKHR image_format;
   if (surface_formats.empty() ||
       (surface_formats.size() == 1 ||
@@ -1143,21 +1090,6 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
   swapchain_create_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
   swapchain_create_info.pNext = nullptr;
 
-#if XE_PLATFORM_WIN32
-  // On Windows, use VK_EXT_full_screen_exclusive to explicitly disallow
-  // fullscreen exclusive mode. This prevents HDR state corruption when
-  // entering/exiting fullscreen, as the Windows compositor remains in control
-  // of the display state throughout the transition.
-  VkSurfaceFullScreenExclusiveInfoEXT full_screen_exclusive_info;
-  if (vulkan_device->extensions().ext_EXT_full_screen_exclusive) {
-    full_screen_exclusive_info.sType =
-        VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT;
-    full_screen_exclusive_info.pNext = nullptr;
-    full_screen_exclusive_info.fullScreenExclusive =
-        VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
-    swapchain_create_info.pNext = &full_screen_exclusive_info;
-  }
-#endif
   swapchain_create_info.flags = 0;
   swapchain_create_info.surface = surface;
   swapchain_create_info.minImageCount =

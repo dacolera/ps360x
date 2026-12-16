@@ -609,11 +609,9 @@ static int32_t CriticalSectionAddLockCount(X_RTL_CRITICAL_SECTION* cs,
 }
 
 static void CriticalSectionPrefetchW(const void* vp) {
-#if XE_ARCH_AMD64 == 1
   if (amd64::GetFeatureFlags() & amd64::kX64EmitPrefetchW) {
     swcache::PrefetchW(vp);
   }
-#endif
 }
 
 void RtlEnterCriticalSection_entry(pointer_t<X_RTL_CRITICAL_SECTION> cs) {

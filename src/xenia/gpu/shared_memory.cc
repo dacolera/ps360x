@@ -448,12 +448,8 @@ bool SharedMemory::IsRangeValid(uint32_t start, uint32_t length) const {
 
 template <typename T>
 XE_FORCEINLINE XE_NOALIAS static T mod_shift_left(T value, uint32_t by) {
-#if XE_ARCH_AMD64 == 1
   // arch has modular shifts
   return value << by;
-#else
-  return value << (by % (sizeof(T) * CHAR_BIT));
-#endif
 }
 void SharedMemory::TryFindUploadRange(const uint32_t& block_first,
                                       const uint32_t& block_last,
@@ -478,22 +474,7 @@ void SharedMemory::TryFindUploadRange(const uint32_t& block_first,
 }
 
 static bool UploadRange_DoBestScanForward(uint64_t v, uint32_t* out) {
-#if XE_ARCH_AMD64 == 1 && XE_PLATFORM_WIN32
-  if (!v) {
-    return false;
-  }
-  if (amd64::GetFeatureFlags() & amd64::kX64EmitBMI1) {
-    *out = static_cast<uint32_t>(_tzcnt_u64(v));
-  } else {
-    unsigned char bsfres =
-        _BitScanForward64(reinterpret_cast<unsigned long*>(out), v);
-
-    XE_MSVC_ASSUME(bsfres == 1);
-  }
-  return true;
-#else
   return xe::bit_scan_forward(v, out);
-#endif
 }
 
 void SharedMemory::TryGetNextUploadRange(

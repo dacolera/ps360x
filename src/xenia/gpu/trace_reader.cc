@@ -26,12 +26,6 @@ bool TraceReader::Open(const std::string_view path) {
   Close();
 
   mmap_.reset();
-#if XE_PLATFORM_ANDROID
-  if (xe::filesystem::IsAndroidContentUri(path)) {
-    mmap_ =
-        MappedMemory::OpenForAndroidContentUri(path, MappedMemory::Mode::kRead);
-  }
-#endif  // XE_PLATFORM_ANDROID
   if (!mmap_) {
     mmap_ = MappedMemory::Open(xe::to_path(path), MappedMemory::Mode::kRead);
   }

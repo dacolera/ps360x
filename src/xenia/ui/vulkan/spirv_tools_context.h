@@ -18,8 +18,6 @@
 
 #if XE_PLATFORM_LINUX
 #include <dlfcn.h>
-#elif XE_PLATFORM_WIN32
-#include "xenia/base/platform_win.h"
 #endif
 
 namespace xe {
@@ -41,17 +39,12 @@ class SpirvToolsContext {
  private:
 #if XE_PLATFORM_LINUX
   void* library_ = nullptr;
-#elif XE_PLATFORM_WIN32
-  HMODULE library_ = nullptr;
 #endif
 
   template <typename FunctionPointer>
   bool LoadLibraryFunction(FunctionPointer& function, const char* name) {
 #if XE_PLATFORM_LINUX
     function = reinterpret_cast<FunctionPointer>(dlsym(library_, name));
-#elif XE_PLATFORM_WIN32
-    function =
-        reinterpret_cast<FunctionPointer>(GetProcAddress(library_, name));
 #else
 #error No SPIRV-Tools LoadLibraryFunction provided for the target platform.
 #endif

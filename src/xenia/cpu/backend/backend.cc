@@ -29,9 +29,7 @@ uint32_t AwaitReserveGranule(const std::atomic<uint32_t>& granule) {
   for (uint32_t yields = 0; (generation & 1) && yields < kYields; ++yields) {
     for (uint32_t spins = 0; (generation & 1) && spins < kSpinsPerYield;
          ++spins) {
-#if XE_ARCH_AMD64 == 1
       _mm_pause();
-#endif
       generation = granule.load(std::memory_order_acquire);
     }
     if (generation & 1) {
