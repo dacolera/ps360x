@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "xenia/cpu/processor.h"
 #include "xenia/gpu/register_file.h"
@@ -171,6 +172,11 @@ class GraphicsSystem {
   std::atomic<uint64_t> frame_rate_last_swap_ticks_{0};
 
   std::atomic<float> frame_rate_frames_per_second_{0.0f};
+
+  // Game canary (N3), on the command processor thread.
+  void OnCanarySwap();
+  std::vector<uint32_t> canary_frames_;
+  uint32_t canary_swap_count_ = 0;
 
   // Publishing happens on two threads.
   std::mutex frame_rate_mutex_;

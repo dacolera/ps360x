@@ -1,0 +1,21 @@
+# Game canary (N3) baseline: the status each title reaches.
+# Regenerate with: tools/docker/run.sh tools/canary/game_canary.py run --update-baseline
+# title_id	status	name
+415607F7	ok	Guitar Hero III
+41560801	ok	Hot Wheels Beat That
+425307D5	ok	Fallout 3 (Gamebryo)
+425307E3	ok	Dishonored (Unreal Engine 3)
+425307E6	ok	Skyrim (Creation)
+434307DF	ok	Devil May Cry 4 (MT Framework)
+434D083D	ok	DiRT 3 (EGO)
+45410857	ok	Dead Space
+454108E3	ok	Crysis 2 (CryEngine 3)
+494F07D4	ok	Deadly Premonition
+4D5307D5	ok	Gears of War (Unreal Engine 3)
+4D5307DC	ok	Crackdown
+4D5307F1	ok	Fable 2
+4D53084D	ok	Forza Motorsport 3
+4E4D083A	frozen	Dark Souls
+53510806	ok	Final Fantasy XIII-2 (Crystal Tools)
+545408A7	ok	Grand Theft Auto V (RAGE)
+5553088C	ok	Far Cry 3 (Dunia)

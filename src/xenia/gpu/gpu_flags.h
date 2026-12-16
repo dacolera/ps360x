@@ -15,6 +15,9 @@ DECLARE_path(trace_gpu_prefix);
 DECLARE_bool(trace_gpu_stream);
 DECLARE_string(trace_gpu_frames);
 
+DECLARE_string(canary_frames);
+DECLARE_path(canary_output);
+
 DECLARE_path(dump_shaders);
 
 DECLARE_bool(vsync);

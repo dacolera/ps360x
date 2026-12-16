@@ -1,0 +1,24 @@
+# Game canary (N3) titles. Each title boots without input and the guest
+# output is saved at each listed frame; the last two decide between ok,
+# black and frozen. Packages are looked up by title ID under
+# PS360X_GAMES_DIR, as <any folder>/<title id>/00007000/<package>.
+#
+# title_id	frames	name
+41560801	600,1200	Hot Wheels Beat That
+4D5307D5	600,1200	Gears of War (Unreal Engine 3)
+425307E3	600,1200	Dishonored (Unreal Engine 3)
+4D53084D	600,1200	Forza Motorsport 3
+4D5307F1	600,1200	Fable 2
+4D5307DC	600,1200	Crackdown
+545408A7	600,1200	Grand Theft Auto V (RAGE)
+454108E3	600,1200	Crysis 2 (CryEngine 3)
+434307DF	600,1200	Devil May Cry 4 (MT Framework)
+425307E6	600,1200	Skyrim (Creation)
+425307D5	600,1200	Fallout 3 (Gamebryo)
+4E4D083A	600,1200	Dark Souls
+45410857	600,1200	Dead Space
+434D083D	600,1200	DiRT 3 (EGO)
+53510806	600,1200	Final Fantasy XIII-2 (Crystal Tools)
+5553088C	600,1200	Far Cry 3 (Dunia)
+415607F7	600,1200	Guitar Hero III
+494F07D4	600,1200	Deadly Premonition

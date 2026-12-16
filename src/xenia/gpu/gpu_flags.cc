@@ -19,6 +19,18 @@ DEFINE_string(trace_gpu_frames, "",
               "before them, and each trace is named after its frame number.",
               "GPU.Debug");
 
+DEFINE_string(canary_frames, "",
+              "Game canary (N3): comma-separated frame numbers, counted like "
+              "trace_gpu_frames, at which the guest output is saved as "
+              "<canary_output>/<frame>.png. The emulator exits with status 0 "
+              "after the last one. See docs/canary.md.",
+              "Canary");
+DEFINE_path(canary_output, "",
+            "Game canary (N3): directory for the frame images and for the "
+            "progress file, which holds the last frame number and is "
+            "rewritten every 30 frames.",
+            "Canary");
+
 DEFINE_path(
     dump_shaders, "",
     "For shader debugging, path to dump GPU shaders to as they are compiled.",

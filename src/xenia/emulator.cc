@@ -7,6 +7,8 @@
  ******************************************************************************
  */
 
+#include <cstdio>
+#include <ctime>
 #include <ranges>
 
 #include "xenia/emulator.h"
@@ -67,6 +69,11 @@
 
 #include "xenia/cpu/backend/x64/x64_backend.h"
 
+DEFINE_string(guest_start_date, "",
+              "Starts the guest clock at 00:00 UTC of this date (YYYY-MM-DD) "
+              "instead of the host time, for repeatable runs such as the "
+              "game canary.",
+              "General");
 DEFINE_double(time_scalar, 1.0,
               "Scalar used to speed or slow time (1x, 2x, 1/2x, etc).",
               "General");
@@ -201,8 +208,27 @@ X_STATUS Emulator::Setup(
   // Initialize clock.
   // 360 uses a 50MHz clock.
   Clock::set_guest_tick_frequency(50000000);
-  // We could reset this with save state data/constant value to help replays.
+  // The canary starts every run at the same date, so titles that show or
+  // seed from it behave the same on every run.
   Clock::set_guest_system_time_base(Clock::QueryHostSystemTime());
+  if (!cvars::guest_start_date.empty()) {
+    int year = 0, month = 0, day = 0;
+    if (std::sscanf(cvars::guest_start_date.c_str(), "%d-%d-%d", &year, &month,
+                    &day) == 3 &&
+        month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      std::tm date = {};
+      date.tm_year = year - 1900;
+      date.tm_mon = month - 1;
+      date.tm_mday = day;
+      // FILETIME: 100 ns units since 1601-01-01.
+      const uint64_t unix_seconds = uint64_t(timegm(&date));
+      Clock::set_guest_system_time_base((unix_seconds + 11644473600ull) *
+                                        10000000ull);
+    } else {
+      XELOGE("Ignoring guest_start_date \"{}\", expected YYYY-MM-DD",
+             cvars::guest_start_date);
+    }
+  }
   // This can be adjusted dynamically, as well.
   Clock::set_guest_time_scalar(cvars::time_scalar);
 
