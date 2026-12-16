@@ -16,6 +16,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     ${PROJECT_SOURCE_DIR}/third_party/SDL3/include)
 endif()
 xe_target_defaults(xenia-base)
+# Xbyak never allocates code memory itself: the x64 backend hands it plain
+# memory and copies the generated code into the code cache, which xenia-base
+# allocates. Public, so every file that includes xbyak.h sees the same
+# CodeArray.
+target_compile_definitions(xenia-base PUBLIC XBYAK_DONT_USE_MMAP_ALLOCATOR)
 xe_version_h_sources(xenia-base)
 
 if(XENIA_BUILD_TESTS)

@@ -6,6 +6,9 @@
 #   debt            An operating system call the PS5 port still has to move
 #                   behind the platform layer; the third field says where it
 #                   comes from. Remove the line when the call is gone.
+#   inert           Referenced by third party headers on a path the core
+#                   never takes; the third field says why. Remove the line
+#                   when the reference is gone.
 #
 # Some runtime names come from the glibc and libstdc++ headers rather than
 # from the code (__errno_location, __isoc23_*, __libc_single_threaded, the
@@ -130,14 +133,6 @@ runtime	shutdown
 runtime	socket
 
 # Debts for the PS5 port.
-# The JIT: Xbyak allocates and protects its code buffers with mmap and
-# mprotect, sized by sysconf. On the PS5 executable memory comes from
-# sceKernelJitCreateSharedMemory with a separate writable view, so the
-# buffers have to come from the platform layer.
-debt	mmap	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
-debt	mprotect	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
-debt	munmap	xenia-cpu-backend-x64/x64_emitter.cc (Xbyak allocator)
-debt	sysconf	xenia-cpu-backend-x64 (Xbyak page size)
 # Unwind information of the generated code, registered with libgcc.
 debt	__register_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
 debt	__deregister_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
@@ -146,3 +141,11 @@ debt	__libc_current_sigrtmin	xenia-kernel/xthread.cc (SIGRTMIN)
 debt	pthread_sigmask	xenia-kernel/xthread.cc
 debt	sigaddset	xenia-kernel/xthread.cc
 debt	sigemptyset	xenia-kernel/xthread.cc
+
+# Inert references.
+# Xbyak's CodeArray::protect, which xenia never runs: XbyakAllocator returns
+# false from useProtect(), and generated code is copied into the code cache,
+# which xenia-base allocates. Xbyak's mmap allocator is compiled out with
+# XBYAK_DONT_USE_MMAP_ALLOCATOR.
+inert	mprotect	Xbyak CodeArray::protect, disabled by XbyakAllocator::useProtect
+inert	sysconf	Xbyak CodeArray::protect (page size)
