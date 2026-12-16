@@ -128,4 +128,4 @@ records the GPU it was made on, and a run on another one warns.
 
 | Title | Difference | Notes |
 | ----- | ---------- | ----- |
-| GTA V (`545408A7`) | `black` on the RTX 4090 (driver 575.57.08), `ok` on lavapipe | From frame 1200 on, lavapipe shows a plain red screen (128, 0, 0) and the NVIDIA driver a black one, on every run. Which one the console shows is not known yet. `xenia-gpu-vulkan-trace-dump` exits with status 5 on the NVIDIA driver without writing an image or a log, so the trace of that frame could not be compared there yet. |
+| GTA V (`545408A7`) | `black` on the RTX 4090 (driver 575.57.08), `ok` on lavapipe | The package in the library is disc 2 of 2 (the play disc). Without the install disc (disc 1) the game stops asking for it from frame 1200 on, and the emulator opens a file dialog for the disc swap; lavapipe draws that screen plain red (128, 0, 0) and the NVIDIA driver black. Booting it tests the path up to the disc request, not gameplay. `xenia-gpu-vulkan-trace-dump` exits with status 5 on the NVIDIA driver without writing an image or a log, so the trace of that frame could not be compared there yet. |
