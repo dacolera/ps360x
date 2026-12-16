@@ -60,7 +60,7 @@ registrado em baselines versionadas. Jogos, BIOS, chaves, firmware e traces
 | ----- | -------------- | --------- | -------- |
 | N0 | suítes unitárias (`xenia-base-tests`, `xenia-cpu-tests`, `xenia-kernel-tests`) e os testes de instruções PPC | CI e antes de todo PR | no CI |
 | N1 | o core só chama o que a camada de plataforma oferece (checagem de símbolos no estilo do `check-core` do Saton) e o build com as restrições do PS5 simuladas | CI | planejado |
-| N2 | canário de GPU: replay de traces capturados de jogos, que é determinístico; hash de cada quadro comparado com a baseline | local | planejado |
+| N2 | canário de GPU: traces de um quadro, capturados de jogos de motores diferentes, reproduzidos no lavapipe (Vulkan por software do Mesa), que dá sempre a mesma imagem; o SHA-256 de cada imagem é comparado com `tests/canary/gpu_baseline.tsv` (ver [docs/canary.md](docs/canary.md)) | CI | no CI |
 | N3 | canário de jogos: execução sem janela, controlada por socket, com relógio fixo e entrada roteirizada; cada jogo termina como `ok`, `crash`, `hang`, `black` ou `frozen` | local | planejado |
 | N4 | biblioteca inteira, ao fechar um marco; quem cai de `ok` roda de novo para separar instabilidade de regressão | local | planejado |
 | N5 | bench sem interface no próprio PS5, com log por TCP: mede se o console segura a velocidade antes de portar o resto | console | planejado |
