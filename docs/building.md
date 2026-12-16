@@ -1,153 +1,47 @@
 # Building
 
-You must have a 64-bit machine for building and running the project. Always
-run your system updater before building and make sure you have the latest
-drivers.
+ps360x builds on one host only: **Linux on x86-64, with Vulkan.** There is no
+Windows, macOS, Android or ARM64 build (see the README for why). The PS5 build
+will come in through its own toolchain file.
 
-## Setup
+Always run your system updater before building and make sure you have the
+latest Vulkan drivers.
 
-### Windows
+## Commands
 
-* Windows 10 or later
-* [Visual Studio 2022 or later](https://www.visualstudio.com/downloads/)
-  or [CLion](https://www.jetbrains.com/clion/) with the standalone [Build Tools](#build-tools-only-no-visual-studio-ide)
-  (compiler + SDK, no IDE needed)
-* CMake 3.10+ (or C++ CMake tools for Windows)
-* Windows 11 SDK version 10.0.22000.0 (for Visual Studio 2022, this or any newer version)
-* [Python 3.6+ 64-bit](https://www.python.org/downloads/)
-  * Ensure Python is in PATH.
-* [Vulkan SDK](https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe)
-  * The build script will automatically detect it if installed at `C:\VulkanSDK`
-
-```
-git clone https://github.com/xenia-canary/xenia-canary.git
-cd xenia-canary
-xb setup
+```sh
+git clone https://github.com/dacolera/ps360x.git
+cd ps360x
+./xb setup
 
 # Build on command line (add --config=release for release):
-xb build
+./xb build
 
 # Pull latest changes, rebase, update submodules, and run cmake configure:
-xb pull
+./xb pull
 
-# Run cmake configure and open the IDE:
-# Defaults to Visual Studio on Windows and CLion on Linux.
-xb devenv
-
-# Opens desired IDE:
-xb devenv --ide=vs
-xb devenv --ide=clion
+# Run cmake configure and open CLion:
+./xb devenv
 
 # Run cmake configure to regenerate the build files in build/
-xb configure
+./xb configure
 
 # Format code to the style guide:
-xb format
-
-# Build and run the unit tests:
-xb test
-```
-
-#### Build Tools only (no Visual Studio IDE)
-
-The standalone Build Tools provide the MSVC compiler and Windows SDK that
-`xb` and CLion need, without the Visual Studio IDE:
-
-1. Download **Build Tools for Visual Studio** from the
-   [Visual Studio downloads page](https://visualstudio.microsoft.com/downloads/)
-   (under "Tools for Visual Studio") and run the installer as admin.
-2. Select the **Desktop development with C++** workload and install.
-3. Check that `VC\Tools\MSVC` exists under the install path (default
-   `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools` for VS 2026),
-   then run `xb setup` in a fresh terminal.
-
-Or from an admin PowerShell:
-
-```powershell
-winget install --id Microsoft.VisualStudio.BuildTools -e --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-If winget says the package is already installed, it skips the installer and
-never adds the workload. Modify the existing install instead (adjust
-`--installPath` to your version and location):
-
-```powershell
-& "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_installer.exe" modify --installPath "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools" --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --norestart
-```
-
-Switching between the VS IDE and Build Tools, or a VS update that changes the
-MSVC version directory, can leave a stale compiler path in
-`build/CMakeCache.txt`. If configure then fails with a missing compiler,
-delete `build/CMakeCache.txt` and `build/CMakeFiles` and configure again.
-<!--
-# Remove intermediate files and build outputs (doesn't work on Linux):
-xb clean
+./xb format
 
 # Check for lint errors with clang-format:
-xb lint
+./xb lint
 
-# Run the style checker on all code:
-xb style
+# Build and run the unit tests (level N0 of the regression protection):
+./xb test
 
-# Remove all build/ output and do a hard git reset:
-xb nuke
+# Generate the SPIR-V shader headers after changing a shader:
+./xb buildshaders
+```
 
-# Runs the clang-tidy checker on all code:
-xb tidy
+Outputs go to `build/bin/Linux/<Config>/`.
 
-
-## Testing:
-
-# Generate tests:
-xb gentests
-
-# Run tests:
-xb test
-
-# Run GPU tests:
-xb gputest
-
-
-## Other:
-
-# Generate SPIR-V binaries and header files:
-xb genspirv
--->
-
-#### CLion (Windows)
-
-`xb devenv --ide=clion` runs the same configure as `xb build` (Ninja
-Multi-Config in `build/`) and opens the project folder in CLion, which
-imports the presets in `CMakePresets.json`. Then build/run the `xenia-app`
-target. With only Build Tools installed, plain `xb devenv` picks CLion.
-The launcher (`clion64` or `clion`) must be on PATH; otherwise pass it with
-`--clion-path="C:\Program Files\JetBrains\CLion\bin\clion64.exe"` or open the
-folder manually.
-
-CLion must use an MSVC toolchain (MinGW is not supported); it detects a
-Build Tools install as a "Visual Studio" toolchain. If CLion reports
-"Cannot locate vcvarsall.bat" or no toolchain after a VS install was removed
-or added, go to Settings > Build, Execution, Deployment > Toolchains, remove
-the old Visual Studio entry and add (+) a new one, then reload.
-`xb devenv --ide=clion` warns when the configured toolchain looks stale.
-
-#### Debugging
-
-VS behaves oddly with the debug paths. Open the 'xenia-app' project properties
-and set the 'Command' to `$(SolutionDir)$(TargetPath)` and the
-'Working Directory' to `$(SolutionDir)..\..`. You can specify flags and
-the file to run in the 'Command Arguments' field (or use `--flagfile=flags.txt`).
-
-By default logs are written to a file with the name of the executable. You can
-override this with `--log_file=log.txt`.
-
-If running under Visual Studio and you want to look at the JIT'ed code
-(available around 0xA0000000) you should pass `--emit_source_annotations` to
-get helpful spacers/movs in the disassembly.
-
-### Linux
-
-Linux support is extremely experimental and presently incomplete.
+## Toolchain and dependencies
 
 The build script uses Clang 19 or newer, and CI builds with Clang 20. GCC while
 it should work in theory, is not easily interchangeable right now.
@@ -211,6 +105,14 @@ export PATH="$VULKAN_SDK/bin:$PATH"
 ```
 
 Add the `export` lines to your shell profile to persist them across sessions.
+
+## Debugging
+
+By default logs are written to a file with the name of the executable. You can
+override this with `--log_file=log.txt`.
+
+To look at the JIT'ed code (available around 0xA0000000) pass
+`--emit_source_annotations` to get helpful spacers/movs in the disassembly.
 
 ## Running
 
