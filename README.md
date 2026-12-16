@@ -61,7 +61,7 @@ registrado em baselines versionadas. Jogos, BIOS, chaves, firmware e traces
 | N0 | suítes unitárias (`xenia-base-tests`, `xenia-cpu-tests`, `xenia-kernel-tests`) e os testes de instruções PPC | CI e antes de todo PR | no CI |
 | N1 | o core só chama o que a camada de plataforma oferece (checagem de símbolos no estilo do `check-core` do Saton) e o build com as restrições do PS5 simuladas | CI | planejado |
 | N2 | canário de GPU: traces de um quadro, capturados de jogos de motores diferentes, reproduzidos no lavapipe (Vulkan por software do Mesa), que dá sempre a mesma imagem; o SHA-256 de cada imagem é comparado com `tests/canary/gpu_baseline.tsv` (ver [docs/canary.md](docs/canary.md)) | CI | no CI |
-| N3 | canário de jogos: execução sem janela, controlada por socket, com relógio fixo e entrada roteirizada; cada jogo termina como `ok`, `crash`, `hang`, `black` ou `frozen` | local | planejado |
+| N3 | canário de jogos: cada jogo de `tests/canary/game_titles.tsv` sobe sem janela (Xvfb e lavapipe), sem entrada e com o relógio do console fixo, e termina como `ok`, `black`, `frozen`, `crash`, `hang` ou `slow`; o status é comparado com `tests/canary/game_baseline.tsv` (ver [docs/canary.md](docs/canary.md)). Controle por socket e entrada roteirizada vêm depois | local | em uso |
 | N4 | biblioteca inteira, ao fechar um marco; quem cai de `ok` roda de novo para separar instabilidade de regressão | local | planejado |
 | N5 | bench sem interface no próprio PS5, com log por TCP: mede se o console segura a velocidade antes de portar o resto | console | planejado |
 
@@ -73,8 +73,9 @@ Regras que valem para todos os níveis:
   uma a uma. Se melhoraram, a baseline é atualizada no próprio PR, em commit
   separado, com o motivo no corpo.
 - Diferente do Saton, o Xenia é multithread e não reproduz a execução bit a
-  bit. Por isso o N3 compara imagens com hash perceptual e tolerância, e o
-  hash exato fica para o N2, onde o replay é determinístico.
+  bit. Por isso o N3 compara só o status de cada jogo (o hash perceptual da
+  última imagem vai no relatório, para triagem), e o hash exato fica para o
+  N2, onde o replay é determinístico.
 - Saídas grandes (capturas, traces, relatórios) ficam fora do repositório e
   fora do disco do sistema.
 

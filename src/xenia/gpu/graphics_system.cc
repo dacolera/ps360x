@@ -9,12 +9,15 @@
 
 #include "xenia/gpu/graphics_system.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 
 #include "third_party/fmt/include/fmt/format.h"
+#include "third_party/stb/stb_image_write.h"
 #include "xenia/base/byte_stream.h"
 #include "xenia/base/clock.h"
+#include "xenia/base/filesystem.h"
 #include "xenia/base/logging.h"
 #include "xenia/base/math.h"
 #include "xenia/base/profiling.h"
@@ -134,6 +137,26 @@ X_STATUS GraphicsSystem::Setup(cpu::Processor* processor,
                                                std::move(trace_frame_numbers));
     } else {
       WarnTraceCaptureUnavailable();
+    }
+  }
+
+  for (std::string_view frame : utf8::split(cvars::canary_frames, ", ", true)) {
+    uint32_t frame_number;
+    auto [end, error] = std::from_chars(
+        frame.data(), frame.data() + frame.size(), frame_number);
+    if (error != std::errc() || end != frame.data() + frame.size()) {
+      XELOGW("Ignoring invalid frame number \"{}\" in canary_frames", frame);
+      continue;
+    }
+    canary_frames_.push_back(frame_number);
+  }
+  std::sort(canary_frames_.begin(), canary_frames_.end());
+  if (!canary_frames_.empty()) {
+    if (cvars::canary_output.empty()) {
+      XELOGE("canary_frames needs canary_output");
+      canary_frames_.clear();
+    } else {
+      std::filesystem::create_directories(cvars::canary_output);
     }
   }
 
@@ -467,7 +490,58 @@ void GraphicsSystem::MarkVblank() {
   DispatchInterruptCallback(0, 2);
 }
 
+void GraphicsSystem::OnCanarySwap() {
+  ++canary_swap_count_;
+  const std::filesystem::path& output = cvars::canary_output;
+  if (canary_swap_count_ % 30 == 0) {
+    // Written to a temporary file and renamed, so a reader never sees it
+    // half written.
+    std::filesystem::path progress = output / "progress";
+    std::filesystem::path progress_new = output / "progress.new";
+    if (FILE* file = filesystem::OpenFile(progress_new, "wb")) {
+      fmt::print(file, "{}\n", canary_swap_count_);
+      fclose(file);
+      std::error_code error_code;
+      std::filesystem::rename(progress_new, progress, error_code);
+    }
+  }
+  if (!std::binary_search(canary_frames_.cbegin(), canary_frames_.cend(),
+                          canary_swap_count_)) {
+    return;
+  }
+  ui::RawImage image;
+  ui::Presenter* presenter = this->presenter();
+  if (presenter && presenter->CaptureGuestOutput(image)) {
+    std::filesystem::path png_path =
+        output / fmt::format("{}.png", canary_swap_count_);
+    if (FILE* file = filesystem::OpenFile(png_path, "wb")) {
+      stbi_write_png_to_func(
+          [](void* context, void* data, int size) {
+            fwrite(data, 1, size, static_cast<FILE*>(context));
+          },
+          file, static_cast<int>(image.width), static_cast<int>(image.height),
+          4, image.data.data(), static_cast<int>(image.stride));
+      fclose(file);
+    }
+    XELOGI("Canary: saved frame {}", canary_swap_count_);
+  } else {
+    XELOGE("Canary: failed to capture frame {}", canary_swap_count_);
+  }
+  if (canary_swap_count_ == canary_frames_.back()) {
+    // The canary only needs the images and the log. A clean shutdown from
+    // the command processor thread would wait on this very thread, so leave
+    // right away.
+    XELOGI("Canary: last frame saved, exiting");
+    FlushLog();
+    std::_Exit(0);
+  }
+}
+
 void GraphicsSystem::OnGuestSwap() {
+  if (!canary_frames_.empty()) {
+    OnCanarySwap();
+  }
+
   const uint64_t now = Clock::QueryHostTickCount();
 
   if (!frame_rate_tick_frequency_) {

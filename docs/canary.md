@@ -60,3 +60,44 @@ saying in the body why the images changed.
 A trace captured by an older build may stop replaying after a change to the
 trace format; capture it again with `capture --only <title id> --force` and
 update its baseline in the same pull request.
+
+## Game canary (N3)
+
+`tests/canary/game_titles.tsv` lists the titles and the frames at which the
+guest output is saved. Each title boots without input under Xvfb and
+lavapipe, with the guest clock started at 2010-01-01 (`--guest_start_date`),
+so titles that show or seed from the date behave the same on every run. The
+emulator saves the frames with `--canary_frames` and `--canary_output`,
+rewrites a `progress` file every 30 frames and exits by itself after the
+last frame.
+
+```sh
+export PS360X_GAMES_DIR=/path/to/games
+tools/docker/run.sh tools/canary/game_canary.py run
+```
+
+Each title ends in one status:
+
+| Status | Meaning |
+| ------ | ------- |
+| `ok` | reached the last frame, and the last two pictures differ |
+| `black` | reached the last frame, but the last picture is black |
+| `frozen` | reached the last frame, but the last two pictures are identical |
+| `crash` | the emulator exited before the last frame |
+| `hang` | no new frame for `--stall` seconds (default 120) |
+| `slow` | still presenting frames when `--timeout` ran out (default 900) |
+
+The emulator is multithreaded and timed by the host clock, so the pictures
+are not repeatable bit for bit, and only the status is compared with
+`tests/canary/game_baseline.tsv`. A title whose status differs from the
+baseline runs once more. If the second run matches the baseline, the title
+is `unsteady` and does not fail the run; otherwise a title that was `ok` is a
+`REGRESSION`, which fails the run, and any other change is reported as
+`improved` or `changed`. `report.tsv` in `build/canary/game` also carries a
+perceptual hash (dHash) of the last picture, to spot a different screen at a
+glance.
+
+The game canary needs the games, so it runs locally, before every pull
+request that touches the CPU, the kernel or the GPU. Record a new baseline
+with `run --update-baseline` only when a status changed on purpose, and say
+why in the commit body.
