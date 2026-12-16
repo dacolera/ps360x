@@ -3,11 +3,6 @@ add_library(xenia-hid-portal STATIC
   ${CMAKE_CURRENT_SOURCE_DIR}/portal.cc
 )
 
-if(WIN32)
-  target_sources(xenia-hid-portal PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/hardware_portal.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/hardware_portal.cc
-  )
-  target_link_libraries(xenia-hid-portal PUBLIC libusb)
-endif()
+# hardware_portal.{h,cc} (the USB portal through libusb) only ever built on
+# Windows upstream; it stays out until it is brought up on Linux.
 xe_target_defaults(xenia-hid-portal)

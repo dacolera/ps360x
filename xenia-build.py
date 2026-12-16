@@ -34,7 +34,6 @@ self_path = os.path.dirname(os.path.abspath(__file__))
 XENIA_TARGETS = [
     "aes_128",
     "capstone",
-    "dxbc",
     "discord-rpc",
     "fmt",
     "glslang-spirv",
@@ -247,7 +246,7 @@ def import_vs_environment():
 
 vs_version = import_vs_environment()
 
-default_branch = "canary_experimental"
+default_branch = "master"
 
 def setup_vulkan_sdk():
     """Setup Vulkan SDK environment variables if not already set.
@@ -372,12 +371,10 @@ def main():
         print_error(f"Python {python_minimum_ver[0]}.{python_minimum_ver[1]}+ 64-bit must be installed and on PATH")
         sys.exit(1)
 
-    # Grab Visual Studio version and execute shell to set up environment.
-    if sys.platform == "win32" and not vs_version:
-        print_warning("Visual Studio not found!"
-              "\nBuilding for Windows will not be supported."
-              " Please refer to the building guide:"
-              f"\nhttps://github.com/xenia-canary/xenia-canary/blob/{default_branch}/docs/building.md")
+    # ps360x builds only on Linux x86-64 (see README.md).
+    if sys.platform != "linux" or not is_amd64():
+        print_error("ps360x builds only on Linux x86-64 (see README.md).")
+        sys.exit(1)
 
     # Setup main argument parser and common arguments.
     parser = ArgumentParser(prog="xenia-build.py")
@@ -587,12 +584,7 @@ def git_submodules_up_to_date(submodules):
 def git_submodule_update():
     """Runs a git submodule sync, init, and update.
     """
-    if sys.platform == "linux":
-        submodules_ignore = ["DirectX-Headers", "DirectXShaderCompiler"]
-    else:
-        submodules_ignore = []
-    if is_amd64():
-        submodules_ignore.append("xbyak_aarch64")
+    submodules_ignore = []
     if submodules_ignore:
         with open(".gitmodules") as f:
             gitmodules = f.read()
@@ -1580,12 +1572,11 @@ class BuildShadersCommand(Command):
             help_short="Generates shader binaries for inclusion in C++ files.",
             help_long="""
             Generates the shader binaries under src/*/shaders/bytecode/.
-            Run after modifying any .hs/vs/ds/gs/ps/cs.glsl/hlsl/xesl files.
-            Direct3D shaders can be built only on a Windows host.
+            Run after modifying any .hs/vs/ds/gs/ps/cs.glsl/xesl files.
             """,
             *args, **kwargs)
         self.parser.add_argument(
-            "--target", action="append", choices=["dxbc", "spirv"], default=[],
+            "--target", action="append", choices=["spirv"], default=[],
             help="Builds only the given target(s).")
 
     def execute(self, args, pass_args, cwd):
@@ -1598,7 +1589,7 @@ def build_shaders(targets=None):
     Delegates to the per-file compile scripts in tools/build/.
 
     Args:
-        targets: List of targets ("dxbc", "spirv"), or None/empty for all.
+        targets: List of targets ("spirv"), or None/empty for all.
 
     Returns:
         0 on success, non-zero on error.
@@ -1606,16 +1597,10 @@ def build_shaders(targets=None):
     # Check if shaders need rebuilding by comparing source vs generated timestamps
     gpu_shaders = "src/xenia/gpu/shaders"
     ui_shaders = "src/xenia/ui/shaders"
-    # DXBC directories only on Windows, SPIR-V everywhere
     bytecode_dirs = [
         "src/xenia/gpu/shaders/bytecode/vulkan_spirv",
         "src/xenia/ui/shaders/bytecode/vulkan_spirv",
     ]
-    if sys.platform == "win32":
-        bytecode_dirs.extend([
-            "src/xenia/gpu/shaders/bytecode/d3d12_5_1",
-            "src/xenia/ui/shaders/bytecode/d3d12_5_1",
-        ])
 
     newest_source = max(get_dir_newest_mtime(gpu_shaders),
                        get_dir_newest_mtime(ui_shaders))
@@ -1634,7 +1619,6 @@ def build_shaders(targets=None):
                  for root, dirs, files in os.walk("src")
                  for name in files
                  if (name.endswith(".glsl") or
-                     name.endswith(".hlsl") or
                      name.endswith(".xesl"))]
     if targets is None:
         targets = []
@@ -1642,26 +1626,6 @@ def build_shaders(targets=None):
 
     valid_stages = ["vs", "hs", "ds", "gs", "ps", "cs"]
     compile_spirv = os.path.join(self_path, "tools", "build", "compile_shader_spirv.py")
-    compile_dxbc = os.path.join(self_path, "tools", "build", "compile_shader_dxbc.py")
-
-    # Direct3D DXBC (Windows only).
-    if (all_targets or "dxbc" in targets) and sys.platform == "win32":
-        print("Building Direct3D 12 Shader Model 5.1 DXBC shaders...")
-        for src_path in src_paths:
-            src_name = os.path.basename(src_path)
-            if ((not src_name.endswith(".hlsl") and
-                 not src_name.endswith(".xesl")) or
-                len(src_name) <= 8 or src_name[-8] != "."):
-                continue
-            identifier = src_name[:-5].replace(".", "_")
-            if identifier[-2:] not in valid_stages:
-                continue
-            src_dir = os.path.dirname(src_path)
-            output = os.path.join(src_dir, "bytecode", "d3d12_5_1", f"{identifier}.h")
-            print(f"- {src_path} > d3d12_5_1")
-            result = subprocess.call([sys.executable, compile_dxbc, src_path, output])
-            if result != 0:
-                return result
 
     # Vulkan SPIR-V.
     if all_targets or "spirv" in targets:
@@ -2007,9 +1971,7 @@ class CleanCommand(Command):
 def clean_shader_bytecode():
     """Removes generated shader bytecode files."""
     bytecode_dirs = [
-        "src/xenia/gpu/shaders/bytecode/d3d12_5_1",
         "src/xenia/gpu/shaders/bytecode/vulkan_spirv",
-        "src/xenia/ui/shaders/bytecode/d3d12_5_1",
         "src/xenia/ui/shaders/bytecode/vulkan_spirv",
     ]
     for bytecode_dir in bytecode_dirs:
