@@ -745,6 +745,18 @@ bool RunTests(const std::vector<std::string>& test_names) {
   fprintf(stderr, "Time: %dm %ds\n", minutes, seconds);
   fflush(stderr);
 
+  // A suite that did not load, usually because gentests was not run, or a
+  // run with no test case at all must not pass as green.
+  if (load_failed) {
+    fprintf(stderr,
+            "One or more test suites failed to load; run "
+            "xenia-build.py gentests first.\n");
+    return false;
+  }
+  if (!passed_count && !failed_count) {
+    fprintf(stderr, "No test case ran.\n");
+    return false;
+  }
   return failed_count ? false : true;
 }
 

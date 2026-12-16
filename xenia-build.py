@@ -1513,8 +1513,10 @@ class GenTestsCommand(Command):
     def execute(self, args, pass_args, cwd):
         print("Generating test binaries...\n")
 
-        # Use the same binutils path on all platforms
-        binutils_path = os.path.join("third_party", "binutils", "bin")
+        # Use the same binutils path on all platforms. PPC_BINUTILS_DIR points
+        # at a prebuilt copy instead, such as the one in the build image.
+        binutils_path = os.environ.get("PPC_BINUTILS_DIR") or os.path.join(
+            "third_party", "binutils", "bin")
 
         ppc_as = os.path.join(binutils_path, "powerpc-none-elf-as")
         ppc_ld = os.path.join(binutils_path, "powerpc-none-elf-ld")
