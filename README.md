@@ -109,6 +109,18 @@ cd ps360x
 
 O executável fica em `build/bin/Linux/<Config>/xenia_canary`.
 
+Para não instalar nada no sistema, rode qualquer comando dentro da imagem de
+build, a mesma que o CI usa (só precisa de Docker):
+
+```sh
+tools/docker/run.sh ./xenia-build.py build
+tools/docker/run.sh ./xenia-build.py test
+```
+
+O CI roda num runner próprio, dentro dessa mesma imagem, e só aceita código
+de branches deste repositório: PRs vindos de forks nunca chegam à máquina do
+runner.
+
 ## Roteiro
 
 1. Remover tudo o que não é Linux x86-64 + Vulkan (em andamento).
