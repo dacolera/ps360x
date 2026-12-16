@@ -101,3 +101,12 @@ The game canary needs the games, so it runs locally, before every pull
 request that touches the CPU, the kernel or the GPU. Record a new baseline
 with `run --update-baseline` only when a status changed on purpose, and say
 why in the commit body.
+
+### Known unsteady titles
+
+| Title | Seen | Notes |
+| ----- | ---- | ----- |
+| Fable 2 (`4D5307F1`) | `hang` at frame 660, once in 59 boots (16/12/2026) | Only with other heavy titles booting at the same time; 1 boot alone, 8 in parallel and 4 rounds of 12 in parallel all reached frame 1200. The log ends after frame 600 with no error. Next time, attach gdb (`thread apply all bt`) before the process is killed. |
+
+A title that shows up here as `unsteady` again is not a regression by
+itself, but if it starts failing more often, look at it first.
