@@ -117,6 +117,15 @@ void SetTerminationSafeCodeCheck(TerminationSafeCodeCheck check) {
   termination_safe_code_check = check;
 }
 
+void UnblockThreadSignals() {
+  sigset_t set;
+  sigemptyset(&set);
+  for (size_t i = 0; i < static_cast<size_t>(SignalType::k_Count); ++i) {
+    sigaddset(&set, GetSystemSignal(static_cast<SignalType>(i)));
+  }
+  pthread_sigmask(SIG_UNBLOCK, &set, nullptr);
+}
+
 class PosixConditionBase;
 
 static bool IsTerminationRequested();

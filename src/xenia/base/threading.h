@@ -141,6 +141,12 @@ SleepResult AlertableSleep(std::chrono::duration<Rep, Period> duration) {
 using TerminationSafeCodeCheck = bool (*)(uintptr_t host_pc);
 void SetTerminationSafeCodeCheck(TerminationSafeCodeCheck check);
 
+// Unblocks the signals the platform uses to suspend, call back into and
+// terminate threads. A handler that is left with a C++ exception (a guest
+// stack switch in a user callback, for example) leaves its signal blocked;
+// call this where the exception is caught, outside of any handler.
+void UnblockThreadSignals();
+
 typedef uint32_t TlsHandle;
 constexpr TlsHandle kInvalidTlsHandle = UINT_MAX;
 

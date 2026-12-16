@@ -136,11 +136,6 @@ runtime	socket
 # Unwind information of the generated code, registered with libgcc.
 debt	__register_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
 debt	__deregister_frame	xenia-cpu-backend-x64/x64_code_cache_posix.cc
-# Guest thread suspension through a glibc real time signal.
-debt	__libc_current_sigrtmin	xenia-kernel/xthread.cc (SIGRTMIN)
-debt	pthread_sigmask	xenia-kernel/xthread.cc
-debt	sigaddset	xenia-kernel/xthread.cc
-debt	sigemptyset	xenia-kernel/xthread.cc
 
 # Inert references.
 # Xbyak's CodeArray::protect, which xenia never runs: XbyakAllocator returns
