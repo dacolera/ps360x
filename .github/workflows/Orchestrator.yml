@@ -73,6 +73,7 @@ jobs:
             --cmake-define CMAKE_C_COMPILER_LAUNCHER=ccache \
             --cmake-define CMAKE_CXX_COMPILER_LAUNCHER=ccache \
             --cmake-define XENIA_BUILD_TESTS=ON \
+            --cmake-define XENIA_BUILD_MISC=ON \
             --cmake-define XE_THINLTO_CACHE_DIR=${{ github.workspace }}/build/thinlto-cache
 
       # Debug keeps the assertions on, which the suites rely on.

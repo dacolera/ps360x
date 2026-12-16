@@ -21,8 +21,14 @@ if(XENIA_BUILD_MISC)
   target_include_directories(xenia-ui-window-vulkan-demo PRIVATE
     ${PROJECT_SOURCE_DIR}/third_party/Vulkan-Headers/include
   )
+  # xenia-gpu and xenia-ui call into the kernel, memory and HID code, so the
+  # tool needs the same libraries as the trace dump.
   target_link_libraries(xenia-ui-window-vulkan-demo PRIVATE
-    fmt imgui xenia-base xenia-ui xenia-ui-vulkan
+    xenia-apu xenia-apu-nop xenia-base xenia-core xenia-cpu
+    xenia-cpu-backend-x64 xenia-gpu xenia-gpu-vulkan xenia-hid xenia-hid-nop
+    xenia-kernel xenia-patcher xenia-ui xenia-ui-vulkan xenia-vfs
+    aes_128 capstone fmt glslang-spirv imgui libavcodec libavutil mspack snappy
+    xxhash
   )
   target_link_libraries(xenia-ui-window-vulkan-demo PRIVATE X11 xcb X11-xcb)
   xe_target_defaults(xenia-ui-window-vulkan-demo)
